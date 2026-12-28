@@ -172,6 +172,7 @@ The drone asks for the page only while somebody looks at it, and waits 1 second 
 | `form` | `form`: `{"label", "method", "path", "success", "confirm", "danger", "note", "values": {}, "fields": []}`. Without fields it is a button |
 | `address` | A line to copy: `port`, `path` or `url`. With `text` it is a link |
 | `links` | `links`: `[{"label", "path"}]` |
+| `picture` | `path` of a JPEG or PNG this program serves, and `text` that describes it. The page reads it again up to 4 times a second, so it can be live |
 | `folded` | `title`, `blocks`, `open` |
 
 A field has `name`, `label`, `type`, `value`, `placeholder`, `hint` and `required`. Its type is `text`, `password`, `number`, `select` with `options`: `[{"value", "label"}]`, `file` with `accept`, or `checkbox`.

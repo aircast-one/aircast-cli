@@ -2,6 +2,7 @@ package simulator
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -23,5 +24,24 @@ func TestThePageInTheGuideForAIsCanBeDrawn(t *testing.T) {
 		if kind != "timeline" && kind != "lanes" && !strings.Contains(string(guide), "`"+kind+"`") {
 			t.Errorf("the guide has no %s", kind)
 		}
+	}
+}
+
+func TestAPictureNeedsAPathOfTheExtension(t *testing.T) {
+	refused := []string{"sections[0].blocks[0]: picture needs path, like /picture.jpg"}
+	for name, c := range map[string]struct {
+		block string
+		want  []string
+	}{
+		"its own":        {`{"type": "picture", "path": "/picture.jpg", "text": "What the camera sees"}`, nil},
+		"without a path": {`{"type": "picture", "text": "What the camera sees"}`, refused},
+		"from elsewhere": {`{"type": "picture", "path": "https://example.com/a.jpg"}`, refused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := pageProblems([]byte(`{"status": {}, "sections": [{"blocks": [` + c.block + `]}]}`))
+			if !slices.Equal(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
 	}
 }
