@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,7 @@ const helloManifest = `{"id": "@jane/hello-drone", "version": "0.1.0", "name": "
 type fakeStore struct {
 	*httptest.Server
 	uploaded []byte
+	tokens   []map[string]any
 	signIns  int
 	breaks   int
 	answer   func(w http.ResponseWriter)
@@ -40,12 +42,28 @@ func newFakeStore(t *testing.T) *fakeStore {
 		reply(w, map[string]any{"access_token": "good"})
 	})
 	mux.HandleFunc("POST /v1/extensions/uploads", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer good" {
+		id, secret, _ := r.BasicAuth()
+		if r.Header.Get("Authorization") != "Bearer good" && id+":"+secret != "github:s3cr3t" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
 		reply(w, map[string]string{"id": "u1", "upload_url": s.URL + "/bucket"})
+	})
+	mux.HandleFunc("GET /v1/oauth2/clients", func(w http.ResponseWriter, _ *http.Request) {
+		reply(w, append([]map[string]any{{"id": "0", "name": "obs", "scopes": []string{"sfu:view"}}}, s.tokens...))
+	})
+	mux.HandleFunc("POST /v1/oauth2/clients", func(w http.ResponseWriter, r *http.Request) {
+		var made map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&made)
+		made["id"] = "7"
+		s.tokens = append(s.tokens, made)
+		w.WriteHeader(http.StatusCreated)
+		reply(w, map[string]string{"client_id": "github", "client_secret": "s3cr3t"})
+	})
+	mux.HandleFunc("DELETE /v1/oauth2/clients/7", func(w http.ResponseWriter, _ *http.Request) {
+		s.tokens = nil
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("PUT /bucket", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {
@@ -138,6 +156,52 @@ func TestPublishSignsInWhenTheOldSignInIsRefused(t *testing.T) {
 	}
 	if store.signIns != 1 || len(store.uploaded) == 0 {
 		t.Errorf("signed in %d times, sent %d bytes", store.signIns, len(store.uploaded))
+	}
+}
+
+func TestPublishWithATokenNeedsNoSignIn(t *testing.T) {
+	store := newFakeStore(t)
+	tokens := tokensWith(t, store.URL, "")
+	t.Setenv("AIRCAST_TOKEN", "github:s3cr3t")
+	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokens); err != nil {
+		t.Fatal(err)
+	}
+	if store.signIns != 0 || len(store.uploaded) == 0 {
+		t.Errorf("signed in %d times, sent %d bytes", store.signIns, len(store.uploaded))
+	}
+	t.Setenv("AIRCAST_TOKEN", "github:revoked")
+	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokens); !errors.Is(err, errTokenRefused) || store.signIns != 0 {
+		t.Errorf("said %v and signed in %d times", err, store.signIns)
+	}
+}
+
+func TestTokensAreMadeListedAndRevoked(t *testing.T) {
+	store := newFakeStore(t)
+	tokens := tokensWith(t, store.URL, "good")
+	say := func(name string, revoke bool) string {
+		var out bytes.Buffer
+		if err := manageTokens(t.Context(), &out, name, revoke, store.URL, tokens); err != nil {
+			return err.Error()
+		}
+		return out.String()
+	}
+	for _, step := range []struct {
+		name   string
+		revoke bool
+		want   string
+	}{
+		{"", false, "You have no tokens"},
+		{"github", false, "\ngithub:s3cr3t\n"},
+		{"github", false, "already have a token named github"},
+		{"", false, "github, made"},
+		{"obs", true, "no token named obs"},
+		{"github", true, "github can't publish anymore"},
+		{"", false, "You have no tokens"},
+		{"", true, "say which token"},
+	} {
+		if got := say(step.name, step.revoke); !strings.Contains(got, step.want) {
+			t.Errorf("token %q, revoke %v: said %q, want %q", step.name, step.revoke, got, step.want)
+		}
 	}
 }
 

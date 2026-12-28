@@ -94,7 +94,8 @@ func TestZipsAreCheckedAsTheStoreDoes(t *testing.T) {
 	}{
 		"arm64 program":              {map[string]any{"run": []string{"hello"}}, map[string]string{"hello": elf(2, 183)}, ""},
 		"program for a PC":           {map[string]any{"run": []string{"hello"}}, map[string]string{"hello": elf(2, 62)}, "hello isn't built for the drone"},
-		"library for 32-bit ARM":     {nil, map[string]string{"lib/x.so": elf(1, 40)}, "lib/x.so isn't built for the drone"},
+		"program for both drones":    {map[string]any{"run": []string{"hello"}}, map[string]string{"arm64/hello": elf(2, 183), "armhf/hello": elf(1, 40)}, ""},
+		"program for one of two":     {map[string]any{"run": []string{"hello"}}, map[string]string{"arm64/hello": elf(2, 183), "armhf/other": elf(1, 40)}, "there is no hello in the zip"},
 		"program that isn't there":   {map[string]any{"run": []string{"python3", "main.py"}}, nil, "there is no main.py"},
 		"script without a language":  {map[string]any{"run": []string{"hello.py"}}, nil, `["python3", "hello.py"]`},
 		"language without a script":  {map[string]any{"run": []string{"node"}}, nil, "which file node should start"},

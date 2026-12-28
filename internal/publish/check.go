@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -32,14 +31,9 @@ const (
 	maxScreenshots    = 5
 	maxScreenshot     = 1 << 20
 	maxScreenshotSide = 5000
-	elfHeader         = 20
-	elfMachineAt      = 18
-	elf64             = 2
-	elfARM64          = 183
 )
 
 var (
-	elfMagic     = []byte("\x7fELF")
 	Interpreters = []string{"python3", "node", "sh", "bash"}
 )
 
@@ -64,7 +58,7 @@ func inspect(archive *zip.Reader) (Manifest, []string, error) {
 	if err != nil {
 		return Manifest{}, nil, err
 	}
-	problems = slices.Concat(m.problems(), iconProblems(m, files[iconFile], len(text)), programProblems(files, names), runProblems(m.Run, files), screenshotProblems(files, names))
+	problems = slices.Concat(m.problems(), iconProblems(m, files[iconFile], len(text)), programProblems(m.Run, files, names), screenshotProblems(files, names))
 	if len(problems) > 0 {
 		return Manifest{}, nil, problems
 	}
@@ -139,18 +133,22 @@ func iconProblems(m Manifest, icon *zip.File, manifestSize int) Problems {
 	return p
 }
 
-func programProblems(files map[string]*zip.File, names []string) Problems {
-	var p Problems
-	for _, name := range names {
-		head, _ := contents(files[name], elfHeader)
-		if bytes.HasPrefix(head, elfMagic) && (len(head) < elfHeader || head[4] != elf64 || binary.LittleEndian.Uint16(head[elfMachineAt:]) != elfARM64) {
-			p = append(p, name+" isn't built for the drone: build it for 64-bit ARM Linux (arm64)")
-		}
+func programProblems(run []string, zipped map[string]*zip.File, names []string) Problems {
+	head := func(name string) []byte {
+		start, _ := contents(zipped[name], elfHeaderLen)
+		return start
 	}
+	archs, p := architecturesOf(names, head)
+	for _, arch := range archs {
+		files, clashes := filesFor(arch, names)
+		p = slices.Concat(p, clashes, runProblems(run, files, head))
+	}
+	slices.Sort(p)
+	p = slices.Compact(p)
 	return p[:min(len(p), maxListed)]
 }
 
-func runProblems(run []string, files map[string]*zip.File) Problems {
+func runProblems(run []string, files map[string]string, head func(name string) []byte) Problems {
 	if len(run) == 0 {
 		return nil
 	}
@@ -159,15 +157,15 @@ func runProblems(run []string, files map[string]*zip.File) Problems {
 		if len(run) < 2 {
 			return Problems{"run: say which file " + program + " should start"}
 		}
-		if !strings.HasPrefix(run[1], "-") && files[run[1]] == nil {
+		if !strings.HasPrefix(run[1], "-") && files[run[1]] == "" {
 			return Problems{"run: there is no " + run[1] + " in the zip"}
 		}
 		return nil
 	}
-	if files[program] == nil {
+	if files[program] == "" {
 		return Problems{"run: there is no " + program + " in the zip"}
 	}
-	if head, _ := contents(files[program], elfHeader); !bytes.HasPrefix(head, elfMagic) && !bytes.HasPrefix(head, []byte("#!")) {
+	if start := head(files[program]); !bytes.HasPrefix(start, elfMagic) && !bytes.HasPrefix(start, []byte("#!")) {
 		return Problems{fmt.Sprintf(`run: %s isn't a program. Start a script with its language, like ["python3", "%s"]`, program, program)}
 	}
 	return nil

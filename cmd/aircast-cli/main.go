@@ -33,6 +33,7 @@ Build an extension:
   install @owner/name     add another extension it needs
   check                   see what the store would refuse
   publish                 put it in the Aircast store
+  token name              publish from GitHub Actions, without a browser
 
 aircast-cli <command> --help tells more.
 
@@ -40,7 +41,7 @@ Without a command, it connects your ground station to a drone:
 `
 
 var commands = map[string]func([]string) int{
-	"create": runCreate, "install": runInstall, "run": runRun, "logs": runLogs, "check": runCheck, "publish": runPublish,
+	"create": runCreate, "install": runInstall, "run": runRun, "logs": runLogs, "check": runCheck, "publish": runPublish, "token": runToken,
 }
 
 func main() {

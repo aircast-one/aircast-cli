@@ -31,27 +31,31 @@ func (p Problems) Error() string {
 }
 
 type Store struct {
-	address string
-	token   string
-	client  *http.Client
+	server string
+	token  string
+	client *http.Client
 }
 
 func NewStore(address, token string) Store {
-	return Store{address: strings.TrimSuffix(address, "/") + "/v1/extensions", token: token, client: &http.Client{Timeout: patience}}
+	return Store{server: strings.TrimSuffix(address, "/"), token: token, client: &http.Client{Timeout: patience}}
 }
+
+func (s Store) clients() string { return s.server + "/v1/oauth2/clients" }
+
+func (s Store) extensions() string { return s.server + "/v1/extensions" }
 
 func (s Store) Send(ctx context.Context, archive []byte) error {
 	var upload struct {
 		ID  string `json:"id"`
 		URL string `json:"upload_url"`
 	}
-	if err := s.post(ctx, "/uploads", map[string]int{"bytes": len(archive)}, &upload); err != nil {
+	if err := s.call(ctx, http.MethodPost, s.extensions()+"/uploads", map[string]int{"bytes": len(archive)}, &upload); err != nil {
 		return err
 	}
 	if err := s.put(ctx, upload.URL, archive); err != nil {
 		return err
 	}
-	return s.post(ctx, "/uploads/"+upload.ID+"/submit", nil, &struct{}{})
+	return s.call(ctx, http.MethodPost, s.extensions()+"/uploads/"+upload.ID+"/submit", nil, nil)
 }
 
 func (s Store) put(ctx context.Context, address string, archive []byte) error {
@@ -89,17 +93,21 @@ func withoutAddress(err error) error {
 	return err
 }
 
-func (s Store) post(ctx context.Context, path string, body, answer any) error {
+func (s Store) call(ctx context.Context, method, address string, body, answer any) error {
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.address+path, bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+s.token)
+	if id, secret, ok := strings.Cut(s.token, ":"); ok {
+		req.SetBasicAuth(id, secret)
+	} else {
+		req.Header.Set("Authorization", "Bearer "+s.token)
+	}
 	res, err := s.client.Do(req)
 	if err != nil {
 		return err
@@ -107,6 +115,9 @@ func (s Store) post(ctx context.Context, path string, body, answer any) error {
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode/100 != 2 {
 		return refusal(res)
+	}
+	if answer == nil {
+		return nil
 	}
 	return json.NewDecoder(res.Body).Decode(answer)
 }

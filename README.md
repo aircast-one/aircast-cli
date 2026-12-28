@@ -124,7 +124,7 @@ cd hello-drone
 aircast-cli run
 ```
 
-`create` makes a folder with a small working extension in Python. Use your Aircast username in place of `jane`. An extension can be written in any language: change `run` in `extension.json` to start your own program, built for 64-bit ARM Linux.
+`create` makes a folder with a small working extension in Python. Use your Aircast username in place of `jane`. An extension can be written in any language: change `run` in `extension.json` to start your own program, [built for the drone](#programs-you-build).
 
 | Command | What it does |
 | --- | --- |
@@ -134,6 +134,7 @@ aircast-cli run
 | `aircast-cli install @aircast/siyi` | Adds another extension yours can't work without |
 | `aircast-cli check` | Lists everything the store would refuse, and sends nothing |
 | `aircast-cli publish` | Puts it in the Aircast store |
+| `aircast-cli token github` | Makes a token to publish from GitHub Actions |
 
 ### With an AI
 
@@ -149,6 +150,18 @@ curl -X DELETE http://127.0.0.1:8780/simulator/vehicle
 ```
 
 It has flight data, live events and your extension's own API, and the terminal shows what your extension tells the pilot. It refuses a page that a drone can't draw, and says why. For video, parameters and gimbals, use a real drone.
+
+### Programs you build
+
+Build them for ARM Linux. Most drones are 64-bit (`arm64`), and small boards like the Banana Pi M2 Zero are 32-bit (`armhf`). For both, use two folders:
+
+```
+extension.json
+arm64/hello
+armhf/hello
+```
+
+`run` stays `["hello"]`: each drone gets its own folder's files next to the shared ones. In Go, that is `GOARCH=arm64` and `GOARCH=arm GOARM=7`, both with `GOOS=linux CGO_ENABLED=0`.
 
 ### Other extensions
 
@@ -167,6 +180,22 @@ It packs the folder, signs you in through the browser the first time, and puts t
 - Raise `version` in `extension.json` before you send an update.
 - Hidden files, `AGENTS.md`, `CLAUDE.md`, `node_modules`, `dist` and `__pycache__` are left out. The command lists every file it packs.
 - If your program has to be built first, make the zip yourself and send that: `aircast-cli publish my-extension.zip`.
+
+### From GitHub Actions
+
+```bash
+aircast-cli token github
+```
+
+It shows a token once. Save it as a secret named `AIRCAST_TOKEN` in your repository, and publish every release:
+
+```yaml
+- run: go run github.com/aircast-one/aircast-cli/cmd/aircast-cli@latest publish my-extension.zip
+  env:
+    AIRCAST_TOKEN: ${{ secrets.AIRCAST_TOKEN }}
+```
+
+The token can only publish your extensions. `aircast-cli token` lists yours, and `aircast-cli token -revoke github` stops one at once.
 
 ## Authentication
 

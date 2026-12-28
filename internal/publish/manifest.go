@@ -26,10 +26,12 @@ const (
 	roleRemoteAccess = "remote-access"
 	settingSelect    = "select"
 	maxDependencies  = 20
+	maxCameras       = 10
 )
 
 var (
 	namePattern     = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
+	cameraPattern   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	versionPattern  = regexp.MustCompile(`^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$`)
 	argumentPattern = regexp.MustCompile(`^[A-Za-z0-9_./:=,@+-]+$`)
 	modaliasPattern = regexp.MustCompile(`^[a-z0-9]+:[A-Za-z0-9*?_.,-]*[A-Za-z0-9]{4}[A-Za-z0-9*?_.,-]*$`)
@@ -41,7 +43,7 @@ var (
 	permissions     = []string{permissionFull, permissionCamera, "serial", "pins", permissionDrone, permissionNet}
 	settingTypes    = []string{"", "text", "number", "password", settingSelect}
 	sandboxedRoles  = []string{"link", "detections", roleVideo, "gimbal"}
-	allRoles        = append(slices.Clone(sandboxedRoles), "mcp", "ground-station", "cloud", roleRemoteAccess)
+	allRoles        = append(slices.Clone(sandboxedRoles), "mcp", "ground-station", "cloud", roleRemoteAccess, "dropper", "video-export")
 	places          = []string{"menu", "camera", "flight"}
 )
 
@@ -87,7 +89,8 @@ type Manifest struct {
 		} `json:"options"`
 		Required bool `json:"required"`
 	} `json:"setup"`
-	Tunnel *tunnel `json:"tunnel"`
+	Tunnel  *tunnel  `json:"tunnel"`
+	Cameras []Camera `json:"cameras"`
 }
 
 type tunnel struct {
@@ -172,6 +175,12 @@ func (m Manifest) problems() Problems {
 		require(versionPattern.MatchString(m.Dependencies[id]), "dependencies: give %s the oldest version that works, in three numbers like 1.0.0", id)
 	}
 	require(m.Tunnel == nil || (slices.Contains(m.Provides, roleRemoteAccess) && m.Tunnel.valid()), "tunnel: needs %q in provides, and an interface, a port, networks and an identity like /var/lib/vpn/node.state", roleRemoteAccess)
+	require(len(m.Cameras) <= maxCameras, "cameras: list at most %d cameras", maxCameras)
+	for _, c := range m.Cameras {
+		require(c.valid(), "cameras: give %q an id and a name in lowercase letters, digits and dashes, a label, the camera's local address in host, and the drone's address on the same network in cidr, like 192.168.144.2/24", c.ID)
+		require(len([]rune(c.Label)) <= 40 && len([]rune(c.Models)) <= 140 && len([]rune(c.Note)) <= 80, "cameras: use at most 40 characters in label, 140 in models and 80 in note")
+		require(c.Photo == "" || isHTTPS(c.Photo), "cameras: use an https:// address for the photo")
+	}
 	for _, h := range m.Hardware {
 		require(strings.TrimSpace(h.Name) != "" && len([]rune(h.Name)) <= 40, "hardware: write a name of 1 to 40 characters")
 		require(modaliasPattern.MatchString(h.Modalias), "hardware: %q doesn't name a device, like usb:v2C7Cp*", h.Modalias)
@@ -200,6 +209,9 @@ func (m Manifest) texts() []string {
 	all := slices.Concat([]string{m.Name, m.Author, m.Summary, m.Category, m.Without, m.Source}, m.Does, m.WorksWith)
 	if m.Guide != nil {
 		all = append(all, m.Guide.Title, m.Guide.URL)
+	}
+	for _, c := range m.Cameras {
+		all = append(all, c.Label, c.Models, c.Note, c.Photo)
 	}
 	for _, h := range m.Hardware {
 		all = append(all, h.Name)

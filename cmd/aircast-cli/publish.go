@@ -17,7 +17,8 @@ const publishUsage = `Put an extension in the Aircast store. Everyone can instal
 
 usage: aircast-cli publish [--api address] [folder or zip]
 
-Without a folder or zip, it sends the folder you are in.
+Without a folder or zip, it sends the folder you are in. Set AIRCAST_TOKEN to publish
+without a browser: aircast-cli token makes one.
 
 `
 
@@ -42,10 +43,13 @@ func publishFrom(ctx context.Context, out io.Writer, source, apiURL string, toke
 		return err
 	}
 	list(out, p)
-	if err = send(ctx, p.Zip, apiURL, tokens); errors.Is(err, publish.ErrSignedOut) {
-		if err = tokens.DeleteToken(); err == nil {
-			err = send(ctx, p.Zip, apiURL, tokens)
+	send := func(s publish.Store) error { return s.Send(ctx, p.Zip) }
+	if token := os.Getenv(tokenVariable); token != "" {
+		if err = send(publish.NewStore(apiURL, token)); errors.Is(err, publish.ErrSignedOut) {
+			err = errTokenRefused
 		}
+	} else {
+		err = signedIn(ctx, apiURL, tokens, send)
 	}
 	if err != nil {
 		return err
@@ -54,10 +58,20 @@ func publishFrom(ctx context.Context, out io.Writer, source, apiURL string, toke
 	return nil
 }
 
-func send(ctx context.Context, archive []byte, apiURL string, tokens *auth.TokenStore) error {
-	token, err := signIn(ctx, tokens, apiURL, log.WithField("app", "aircast-cli"))
-	if err != nil {
+func signedIn(ctx context.Context, apiURL string, tokens *auth.TokenStore, do func(publish.Store) error) error {
+	try := func() error {
+		token, err := signIn(ctx, tokens, apiURL, log.WithField("app", "aircast-cli"))
+		if err != nil {
+			return err
+		}
+		return do(publish.NewStore(apiURL, token))
+	}
+	err := try()
+	if !errors.Is(err, publish.ErrSignedOut) {
 		return err
 	}
-	return publish.NewStore(apiURL, token).Send(ctx, archive)
+	if err = tokens.DeleteToken(); err != nil {
+		return err
+	}
+	return try()
 }
