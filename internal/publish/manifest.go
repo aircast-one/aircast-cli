@@ -42,7 +42,7 @@ var (
 	serviceName     = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.@-]*\.service$`)
 	permissions     = []string{permissionFull, permissionCamera, "serial", "pins", permissionDrone, permissionNet}
 	settingTypes    = []string{"", "text", "number", "password", settingSelect}
-	sandboxedRoles  = []string{"link", "detections", roleVideo, "gimbal"}
+	sandboxedRoles  = []string{"link", "detections", roleVideo, "gimbal", "recordings"}
 	allRoles        = append(slices.Clone(sandboxedRoles), "mcp", "ground-station", "cloud", roleRemoteAccess, "dropper", "video-export")
 	places          = []string{"menu", "camera", "flight"}
 )
