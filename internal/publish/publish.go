@@ -20,13 +20,14 @@ const (
 
 var (
 	ErrSignedOut = errors.New("you are signed out")
+	ErrNotListed = errors.New("it isn't in the store")
 	ErrNoStore   = errors.New("this server has no extension store yet")
 )
 
 type Problems []string
 
 func (p Problems) Error() string {
-	return "the store found something to fix:\n  - " + strings.Join(p, "\n  - ")
+	return "there is something to fix:\n  - " + strings.Join(p, "\n  - ")
 }
 
 type Store struct {

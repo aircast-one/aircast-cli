@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pavliha/aircast/aircast-cli/internal/auth"
+	"github.com/aircast-one/aircast-cli/internal/auth"
 )
 
-const helloManifest = `{"id":"@jane/hello-drone","version":"0.1.0"}`
+const helloManifest = `{"id": "@jane/hello-drone", "version": "0.1.0", "name": "Hello drone", "author": "Jane", "summary": "Says hello.", "run": ["python3", "main.py"]}`
 
 type fakeStore struct {
 	*httptest.Server
@@ -106,7 +106,7 @@ func helloFolder(t *testing.T) string {
 func TestPublishSendsTheFolderWithoutHiddenAndBuiltFiles(t *testing.T) {
 	store := newFakeStore(t)
 	var out bytes.Buffer
-	if err := publishFrom(t.Context(), &out, helloFolder(t), store.URL, false, tokensWith(t, store.URL, "good")); err != nil {
+	if err := publishFrom(t.Context(), &out, helloFolder(t), store.URL, tokensWith(t, store.URL, "good")); err != nil {
 		t.Fatal(err)
 	}
 	archive, err := zip.NewReader(bytes.NewReader(store.uploaded), int64(len(store.uploaded)))
@@ -133,7 +133,7 @@ func TestPublishSendsTheFolderWithoutHiddenAndBuiltFiles(t *testing.T) {
 
 func TestPublishSignsInWhenTheOldSignInIsRefused(t *testing.T) {
 	store := newFakeStore(t)
-	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, false, tokensWith(t, store.URL, "old")); err != nil {
+	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokensWith(t, store.URL, "old")); err != nil {
 		t.Fatal(err)
 	}
 	if store.signIns != 1 || len(store.uploaded) == 0 {
@@ -144,14 +144,14 @@ func TestPublishSignsInWhenTheOldSignInIsRefused(t *testing.T) {
 func TestPublishSaysWhatToFix(t *testing.T) {
 	store := newFakeStore(t)
 	for body, want := range map[string]string{
-		`{"error":"fix","problems":["version: use three numbers","run: missing"]}`: "the store found something to fix:\n  - version: use three numbers\n  - run: missing",
+		`{"error":"fix","problems":["version: use three numbers","run: missing"]}`: "there is something to fix:\n  - version: use three numbers\n  - run: missing",
 		`{"code":422,"message":"send a higher version"}`:                           "send a higher version",
 	} {
 		store.answer = func(w http.ResponseWriter) {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = io.WriteString(w, body)
 		}
-		err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, false, tokensWith(t, store.URL, "good"))
+		err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokensWith(t, store.URL, "good"))
 		if err == nil || err.Error() != want {
 			t.Errorf("said %v, want %q", err, want)
 		}
@@ -161,11 +161,11 @@ func TestPublishSaysWhatToFix(t *testing.T) {
 func TestPublishSendsAgainWhenTheUploadBreaksOff(t *testing.T) {
 	store := newFakeStore(t)
 	store.breaks = 3
-	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, false, tokensWith(t, store.URL, "good")); err != nil {
+	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokensWith(t, store.URL, "good")); err != nil {
 		t.Fatal(err)
 	}
 	store.breaks = 100
-	err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, false, tokensWith(t, store.URL, "good"))
+	err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokensWith(t, store.URL, "good"))
 	if err == nil || !strings.Contains(err.Error(), "check your internet connection") || strings.Contains(err.Error(), "/bucket") {
 		t.Errorf("said %v", err)
 	}
@@ -173,7 +173,7 @@ func TestPublishSendsAgainWhenTheUploadBreaksOff(t *testing.T) {
 
 func TestCheckSendsNothing(t *testing.T) {
 	store := newFakeStore(t)
-	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, true, tokensWith(t, store.URL, "")); err != nil {
+	if err := check(t.Context(), io.Discard, helloFolder(t), store.URL); err != nil {
 		t.Fatal(err)
 	}
 	if store.signIns != 0 || store.uploaded != nil {
@@ -183,7 +183,7 @@ func TestCheckSendsNothing(t *testing.T) {
 
 func TestPublishNeedsAnExtension(t *testing.T) {
 	store := newFakeStore(t)
-	err := publishFrom(t.Context(), io.Discard, t.TempDir(), store.URL, false, tokensWith(t, store.URL, "good"))
+	err := publishFrom(t.Context(), io.Discard, t.TempDir(), store.URL, tokensWith(t, store.URL, "good"))
 	if err == nil || !strings.Contains(err.Error(), "there is no extension.json") {
 		t.Errorf("said %v", err)
 	}

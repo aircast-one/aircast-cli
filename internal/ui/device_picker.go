@@ -7,7 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/pavliha/aircast/aircast-cli/internal/api"
+	"github.com/aircast-one/aircast-cli/internal/api"
 )
 
 type devicePickerModel struct {

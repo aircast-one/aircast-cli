@@ -1,0 +1,30 @@
+name: Test
+
+on:
+  pull_request:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -race ./...
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          args: release --snapshot --clean
+      - run: sh install.sh
+        env:
+          AIRCAST_CLI_FROM: ${{ github.workspace }}/dist
+          AIRCAST_CLI_BIN: ${{ runner.temp }}/bin
+      - run: ${{ runner.temp }}/bin/aircast-cli --version

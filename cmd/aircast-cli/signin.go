@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/pavliha/aircast/aircast-cli/internal/auth"
+	"github.com/aircast-one/aircast-cli/internal/auth"
 	log "github.com/sirupsen/logrus"
 )
 

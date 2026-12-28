@@ -3,13 +3,12 @@ package publish
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
-	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -19,13 +18,12 @@ const (
 	maxZip       = 50 << 20
 )
 
-var leftOut = []string{"__pycache__", "node_modules", "dist"}
+var leftOut = []string{"__pycache__", "node_modules", "dist", "AGENTS.md", "CLAUDE.md"}
 
 type Package struct {
-	ID      string `json:"id"`
-	Version string `json:"version"`
-	Files   []string
-	Zip     []byte
+	Manifest Manifest
+	Files    []string
+	Zip      []byte
 }
 
 func Open(source string) (Package, error) {
@@ -44,19 +42,28 @@ func Open(source string) (Package, error) {
 	if err != nil {
 		return Package{}, fmt.Errorf("%s isn't a zip file", source)
 	}
-	manifest, err := manifestIn(archive)
+	manifest, files, err := inspect(archive)
 	if err != nil {
-		return Package{}, fmt.Errorf("%s: %w", source, err)
+		return Package{}, err
 	}
-	p := Package{Zip: raw}
-	if err = json.Unmarshal(manifest, &p); err != nil {
-		return Package{}, fmt.Errorf("%s can't be read: %w", manifestFile, err)
+	return Package{Manifest: manifest, Files: files, Zip: raw}, nil
+}
+
+func ReadManifest(folder string) (Manifest, error) {
+	raw, err := os.ReadFile(filepath.Join(folder, manifestFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return Manifest{}, fmt.Errorf("there is no %s here: run this in your extension's folder", manifestFile)
+	} else if err != nil {
+		return Manifest{}, err
 	}
-	p.Files = make([]string, 0, len(archive.File))
-	for _, f := range archive.File {
-		p.Files = append(p.Files, f.Name)
+	m, err := parseManifest(raw)
+	if err != nil {
+		return Manifest{}, err
 	}
-	return p, nil
+	if p := m.problems(); len(p) > 0 {
+		return Manifest{}, p
+	}
+	return m, nil
 }
 
 func read(source string, folder bool) ([]byte, error) {
@@ -114,22 +121,4 @@ func add(archive *zip.Writer, folder fs.FS, name string, entry fs.DirEntry) erro
 	defer func() { _ = f.Close() }()
 	_, err = io.Copy(target, f)
 	return err
-}
-
-func manifestIn(archive *zip.Reader) ([]byte, error) {
-	at := slices.IndexFunc(archive.File, func(f *zip.File) bool { return f.Name == manifestFile })
-	if at < 0 {
-		at = slices.IndexFunc(archive.File, func(f *zip.File) bool {
-			return path.Base(f.Name) == manifestFile && strings.Count(f.Name, "/") == 1
-		})
-	}
-	if at < 0 {
-		return nil, fmt.Errorf("there is no %s in it", manifestFile)
-	}
-	f, err := archive.File[at].Open()
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	return io.ReadAll(io.LimitReader(f, 64<<10))
 }

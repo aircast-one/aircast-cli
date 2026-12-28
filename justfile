@@ -9,7 +9,7 @@ set dotenv-load := true
 export GOWORK := "off"
 
 binary  := "aircast-cli"
-main_go := "cmd/cli/main.go"
+main_go := "./cmd/aircast-cli"
 
 version       := `git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0"`
 build_version := `git describe --tags --always --dirty`

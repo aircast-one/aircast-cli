@@ -8,11 +8,11 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/aircast-one/aircast-cli/internal/api"
+	"github.com/aircast-one/aircast-cli/internal/auth"
+	"github.com/aircast-one/aircast-cli/internal/cli"
+	"github.com/aircast-one/aircast-cli/internal/ui"
 	"github.com/joho/godotenv"
-	"github.com/pavliha/aircast/aircast-cli/internal/api"
-	"github.com/pavliha/aircast/aircast-cli/internal/auth"
-	"github.com/pavliha/aircast/aircast-cli/internal/cli"
-	"github.com/pavliha/aircast/aircast-cli/internal/ui"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -24,7 +24,24 @@ var (
 	date    = "unknown"
 )
 
-var commands = map[string]func([]string) int{"create": runCreate, "install": runInstall, "publish": runPublish}
+const usage = `usage: aircast-cli <command>
+
+Build an extension:
+  create @username/name   make a new one
+  run [address]           try it here with a simulated drone, or on yours
+  logs address            see what it printed on the drone
+  install @owner/name     add another extension it needs
+  check                   see what the store would refuse
+  publish                 put it in the Aircast store
+
+aircast-cli <command> --help tells more.
+
+Without a command, it connects your ground station to a drone:
+`
+
+var commands = map[string]func([]string) int{
+	"create": runCreate, "install": runInstall, "run": runRun, "logs": runLogs, "check": runCheck, "publish": runPublish,
+}
 
 func main() {
 	if len(os.Args) > 1 {
@@ -46,6 +63,10 @@ func main() {
 		showVersion = flag.Bool("version", false, "Show version information")
 	)
 
+	flag.Usage = func() {
+		_, _ = fmt.Fprint(flag.CommandLine.Output(), usage)
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 
 	if *showVersion {
