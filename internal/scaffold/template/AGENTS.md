@@ -1,6 +1,6 @@
 # %NAME%: an Aircast drone extension
 
-An extension is a program that runs on a drone's computer (64-bit ARM Linux, Debian) next to the Aircast software. `extension.json` describes it and `run` in it starts it. Any language works and there is no SDK: the program talks to the drone over HTTP.
+An extension is a program that runs on a drone's computer (ARM Linux, Debian) next to the Aircast software. `extension.json` describes it and `run` in it starts it. Any language works and there is no SDK: the program talks to the drone over HTTP.
 
 This file, `CLAUDE.md`, and everything that starts with a dot stay out of the published zip. All other files go in, so put tests in a folder like `.tests`.
 
@@ -18,7 +18,7 @@ This file, `CLAUDE.md`, and everything that starts with a dot stay out of the pu
 5. `aircast-cli run aircast.local` installs it on a real drone, waits, and prints the log if it crashes. Ask the drone's owner first: it may be about to fly. The drone must be disarmed.
 6. `aircast-cli logs aircast.local` shows what it printed there.
 
-Don't run `aircast-cli publish` unless the user asks for it. It puts the extension in the public store at once.
+Don't run `aircast-cli publish` unless the user asks for it. It puts the extension in the public store at once. `aircast-cli token github` makes a token for publishing from GitHub Actions: leave that to the user too.
 
 The simulated drone has flight data, live events, messages to the pilot and this extension's own API. It refuses a page the drone can't draw, and says why. It has no video, other MAVLink, parameters or gimbal: those need a real drone. It flies a 3-minute loop: 10 seconds on the ground, circles at 40 m, lands. The battery goes from 100 to 40%.
 
@@ -31,7 +31,7 @@ The simulated drone has flight data, live events, messages to the pilot and this
 - `print` with a flush: everything printed goes to the log.
 - Don't move the drone or change its parameters unless the user asked for exactly that. Test with the propellers off.
 - Python on the drone has the standard library only. For more, add Debian packages to `packages`, like `python3-numpy`, or put pure Python libraries in a folder: `pip install --target lib --no-deps name`, then `sys.path.insert(0, "lib")`.
-- Build other languages for `linux/arm64`, put the program in the folder and name it in `run`, like `["bin/hello"]`.
+- Build other languages for `linux/arm64`, put the program in the folder and name it in `run`, like `["bin/hello"]`. To run on 32-bit drones too, put the builds in `arm64/bin/hello` and `armhf/bin/hello`; `run` stays the same. Files in those two folders reach only that kind of drone.
 
 ## extension.json
 
@@ -51,6 +51,7 @@ A field that isn't listed here is refused.
 | `provides` | The same jobs, when this extension does them |
 | `places` | Where else its page shows: `menu`, `camera`, `flight` |
 | `does`, `worksWith`, `without`, `category`, `guide`, `source` | Texts for the store |
+| `cameras` | Network cameras it works with: `id`, `label`, `models`, `host` (the camera's address), `cidr` (the drone's address on that network, like `192.168.144.2/24`), `name`. The drone offers them when someone adds a camera |
 | `minAircast` | The oldest drone software it runs on |
 
 A `port` includes the `drone` permission and the local network. Without a port and permissions there is no network at all, not even the drone's API. Ask for as little as you can: the owner sees the list before installing.

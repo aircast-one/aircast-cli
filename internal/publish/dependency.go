@@ -25,7 +25,7 @@ func (s Store) Find(ctx context.Context, id string) (Extension, error) {
 	if !named || !strings.HasPrefix(owner, "@") || name == "" {
 		return Extension{}, fmt.Errorf("%q isn't an extension: write it like @jane/hello-drone", id)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.address+"/catalog/"+url.PathEscape(owner)+"/"+url.PathEscape(name), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.extensions()+"/catalog/"+url.PathEscape(owner)+"/"+url.PathEscape(name), nil)
 	if err != nil {
 		return Extension{}, err
 	}
