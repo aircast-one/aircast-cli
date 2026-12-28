@@ -111,6 +111,21 @@ aircast-cli --logout
 ~/.aircast/token.json
 ```
 
+## Publish an extension
+
+In the folder that holds your `extension.json`:
+
+```bash
+aircast-cli publish
+```
+
+It packs the folder, signs you in through the browser the first time, and sends the extension to the Aircast store for review. If the store finds something to fix, it lists it. You get an email with the answer.
+
+- Raise `version` in `extension.json` before you send an update.
+- Hidden files, `node_modules`, `dist` and `__pycache__` are left out. The command lists every file it packs.
+- If your program has to be built first, make the zip yourself and send that: `aircast-cli publish my-extension.zip`.
+- `aircast-cli publish --check` packs and lists the files, and sends nothing.
+
 ## Authentication
 
 Authentication uses **OAuth2 Device Code Flow** (RFC 8628) - the same flow used by:
