@@ -537,7 +537,7 @@ func (b *Bridge) resetCircuit() {
 	defer b.wsMutex.Unlock()
 
 	if b.failureCount > 0 {
-		fmt.Println("\n✅ Connected! MAVLink data is flowing.\n")
+		fmt.Print("\n✅ Connected! MAVLink data is flowing.\n\n")
 	}
 	b.failureCount = 0
 	b.circuitState = "closed"

@@ -1,4 +1,4 @@
-module github.com/pavliha/aircast/aircast-cli
+module github.com/aircast-one/aircast-cli
 
 go 1.25.0
 

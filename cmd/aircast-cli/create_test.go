@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pavliha/aircast/aircast-cli/internal/publish"
-	"github.com/pavliha/aircast/aircast-cli/internal/scaffold"
+	"github.com/aircast-one/aircast-cli/internal/publish"
+	"github.com/aircast-one/aircast-cli/internal/scaffold"
 )
 
 func TestCreateMakesAnExtensionThatCanBePublished(t *testing.T) {
@@ -24,8 +24,8 @@ func TestCreateMakesAnExtensionThatCanBePublished(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(p.Files, " "); p.ID != "@jane/battery-watch" || p.Version != "0.1.0" || got != "extension.json icon.svg main.py" {
-		t.Errorf("made %s %s with %s", p.ID, p.Version, got)
+	if got := strings.Join(p.Files, " "); p.Manifest.ID != "@jane/battery-watch" || p.Manifest.Version != "0.1.0" || got != "extension.json icon.svg main.py" {
+		t.Errorf("made %s %s with %s", p.Manifest.ID, p.Manifest.Version, got)
 	}
 	for _, name := range []string{"extension.json", "main.py"} {
 		text, _ := os.ReadFile(filepath.Join(folder, name))

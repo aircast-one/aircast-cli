@@ -35,7 +35,7 @@ func (s Store) Find(ctx context.Context, id string) (Extension, error) {
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode == http.StatusNotFound {
-		return Extension{}, fmt.Errorf("%s isn't in the store", id)
+		return Extension{}, fmt.Errorf("%s: %w", id, ErrNotListed)
 	}
 	if res.StatusCode/100 != 2 {
 		return Extension{}, refusal(res)

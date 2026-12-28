@@ -1,6 +1,8 @@
 # Aircast CLI
 
-A command-line tool that allows traditional MAVLink ground control stations (QGroundControl, Mission Planner, MAVProxy) to connect to the Aircast WebSocket MAVLink proxy via TCP or UDP.
+Build extensions for Aircast drones, by hand or with an AI: see [Make an extension](#make-an-extension).
+
+It also allows traditional MAVLink ground control stations (QGroundControl, Mission Planner, MAVProxy) to connect to the Aircast WebSocket MAVLink proxy via TCP or UDP.
 
 ## Overview
 
@@ -16,17 +18,20 @@ The Aircast API uses WebSocket for MAVLink communication, but most ground contro
 
 ## Installation
 
-### Build from source
+macOS and Linux:
 
 ```bash
-cd aircast-cli
-go build -o aircast-cli ./cmd/bridge
+curl -fsSL https://raw.githubusercontent.com/aircast-one/aircast-cli/master/install.sh | sh
 ```
 
-### Install globally
+It downloads the newest release for your computer, checks it, and puts `aircast-cli` in `~/.local/bin`.
+
+Windows: download the zip from [Releases](https://github.com/aircast-one/aircast-cli/releases) and put `aircast-cli.exe` in a folder on your PATH.
+
+With Go:
 
 ```bash
-go install github.com/pavliha/aircast/aircast-cli/cmd/bridge@latest
+go install github.com/aircast-one/aircast-cli/cmd/aircast-cli@latest
 ```
 
 ## Usage
@@ -116,21 +121,38 @@ aircast-cli --logout
 ```bash
 aircast-cli create @jane/hello-drone
 cd hello-drone
-aircast-cli install @aircast/siyi
-aircast-cli publish
+aircast-cli run
 ```
 
-`create` makes a folder with a small working extension in Python. Use your Aircast username in place of `jane`.
+`create` makes a folder with a small working extension in Python. Use your Aircast username in place of `jane`. An extension can be written in any language: change `run` in `extension.json` to start your own program, built for 64-bit ARM Linux.
 
-`install` adds another extension that yours can't work without. It looks it up in the store and writes it to `dependencies` in `extension.json`, with the oldest version that works. A drone installs it together with yours, and its owner sees what both can do first.
+| Command | What it does |
+| --- | --- |
+| `aircast-cli run` | Starts the extension on your computer with a simulated drone |
+| `aircast-cli run aircast.local` | Installs it on your drone, and prints its log if it crashes |
+| `aircast-cli logs aircast.local` | Shows what it printed on the drone |
+| `aircast-cli install @aircast/siyi` | Adds another extension yours can't work without |
+| `aircast-cli check` | Lists everything the store would refuse, and sends nothing |
+| `aircast-cli publish` | Puts it in the Aircast store |
 
-An extension can be written in any language. Change `run` in `extension.json` to start your own program, built for 64-bit ARM Linux.
+### With an AI
 
-Run it on your computer against a real drone:
+Open the folder in Claude Code, Codex, Cursor or another assistant and say what you want, like "warn me when the battery is below 30%". `AGENTS.md` in the folder tells it how extensions work, what it can ask the drone, and how to try its own changes. That file stays out of the published zip.
+
+### The simulated drone
+
+It flies a 3-minute loop, and the battery goes down. Give it any value to see what your extension does:
 
 ```bash
-AIRCASTD_API=http://aircast.local python3 main.py
+curl -X PUT http://127.0.0.1:8780/simulator/vehicle -d '{"batteryPct": 15}'
+curl -X DELETE http://127.0.0.1:8780/simulator/vehicle
 ```
+
+It has flight data, live events and your extension's own API, and the terminal shows what your extension tells the pilot. It refuses a page that a drone can't draw, and says why. For video, parameters and gimbals, use a real drone.
+
+### Other extensions
+
+`install` looks an extension up in the store and writes it to `dependencies` in `extension.json`, with the oldest version that works. A drone installs it together with yours, and its owner sees what both can do first.
 
 ## Publish an extension
 
@@ -143,9 +165,8 @@ aircast-cli publish
 It packs the folder, signs you in through the browser the first time, and puts the extension in the Aircast store at once. If the store finds something to fix, it lists it and publishes nothing.
 
 - Raise `version` in `extension.json` before you send an update.
-- Hidden files, `node_modules`, `dist` and `__pycache__` are left out. The command lists every file it packs.
+- Hidden files, `AGENTS.md`, `CLAUDE.md`, `node_modules`, `dist` and `__pycache__` are left out. The command lists every file it packs.
 - If your program has to be built first, make the zip yourself and send that: `aircast-cli publish my-extension.zip`.
-- `aircast-cli publish --check` packs and lists the files, and sends nothing.
 
 ## Authentication
 
@@ -256,7 +277,7 @@ Failed to start TCP listener: listen tcp 127.0.0.1:14550: bind: address already 
 
 **Enable debug logging**:
 ```bash
-mavlink-bridge --device YOUR_DEVICE_ID --token YOUR_TOKEN --log-level debug
+aircast-cli --device YOUR_DEVICE_ID --log-level debug
 ```
 
 ## Development
@@ -271,13 +292,13 @@ go test ./...
 
 ```bash
 # Linux
-GOOS=linux GOARCH=amd64 go build -o mavlink-bridge-linux ./cmd/bridge
+GOOS=linux GOARCH=amd64 go build -o aircast-cli ./cmd/aircast-cli
 
 # Windows
-GOOS=windows GOARCH=amd64 go build -o mavlink-bridge.exe ./cmd/bridge
+GOOS=windows GOARCH=amd64 go build -o aircast-cli.exe ./cmd/aircast-cli
 
 # macOS (ARM)
-GOOS=darwin GOARCH=arm64 go build -o mavlink-bridge-macos-arm ./cmd/bridge
+GOOS=darwin GOARCH=arm64 go build -o aircast-cli ./cmd/aircast-cli
 ```
 
 ## License
