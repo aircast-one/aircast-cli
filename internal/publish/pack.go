@@ -15,7 +15,6 @@ import (
 
 const (
 	manifestFile = "extension.json"
-	maxZip       = 50 << 20
 )
 
 var leftOut = []string{"__pycache__", "node_modules", "dist", "AGENTS.md", "CLAUDE.md"}
@@ -34,9 +33,6 @@ func Open(source string) (Package, error) {
 	raw, err := read(source, info.IsDir())
 	if err != nil {
 		return Package{}, err
-	}
-	if len(raw) > maxZip {
-		return Package{}, fmt.Errorf("the zip is %d MB, and the store takes up to %d MB", len(raw)>>20, maxZip>>20)
 	}
 	archive, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
@@ -70,12 +66,7 @@ func read(source string, folder bool) ([]byte, error) {
 	if folder {
 		return pack(os.DirFS(source))
 	}
-	f, err := os.Open(source)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	return io.ReadAll(io.LimitReader(f, maxZip+1))
+	return os.ReadFile(source)
 }
 
 func pack(folder fs.FS) ([]byte, error) {
