@@ -25,13 +25,14 @@ var (
 		"form":     func(b block) bool { return b.Form != nil },
 		"address":  func(b block) bool { return b.Path != "" || b.URL != "" || b.Port != 0 },
 		"links":    func(b block) bool { return len(b.Links) > 0 },
+		"picture":  func(b block) bool { return strings.HasPrefix(b.Path, "/") },
 		"timeline": func(b block) bool { return b.Timeline != nil },
 		"lanes":    func(b block) bool { return b.Lanes != nil },
 		"folded":   func(b block) bool { return b.Title != "" && len(b.Blocks) > 0 },
 	}
 	needed = map[string]string{
 		"text": "text", "alert": "text", "row": "title", "details": "details", "chart": "chart", "list": "items or text", "form": "form",
-		"address": "path, url or port", "links": "links", "timeline": "timeline", "lanes": "lanes", "folded": "title and blocks",
+		"address": "path, url or port", "links": "links", "picture": "path, like /picture.jpg", "timeline": "timeline", "lanes": "lanes", "folded": "title and blocks",
 	}
 )
 
