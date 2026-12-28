@@ -24,9 +24,13 @@ var (
 	date    = "unknown"
 )
 
+var commands = map[string]func([]string) int{"create": runCreate, "install": runInstall, "publish": runPublish}
+
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "publish" {
-		os.Exit(runPublish(os.Args[2:]))
+	if len(os.Args) > 1 {
+		if run, known := commands[os.Args[1]]; known {
+			os.Exit(run(os.Args[2:]))
+		}
 	}
 
 	_ = godotenv.Load()

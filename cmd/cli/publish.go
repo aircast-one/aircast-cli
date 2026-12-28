@@ -64,7 +64,10 @@ func publishFrom(ctx context.Context, out io.Writer, source, apiURL string, chec
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(out, "%s %s, %d files, %d KB:\n  %s\n", p.ID, p.Version, len(p.Files), (len(p.Zip)+1023)/1024, strings.Join(p.Files, "\n  "))
+	_, _ = fmt.Fprintf(out, "%s %s, %d files, %d KB:\n  %s\n", p.ID, p.Version, len(p.Files), (len(p.Zip)+1023)/1024, strings.Join(shown(p.Files), "\n  "))
+	if publish.MissesLibraries(source) {
+		_, _ = fmt.Fprint(out, "\nThere is a requirements.txt but no lib folder. If the program needs those libraries, run aircast-cli install first.\n")
+	}
 	if check {
 		return nil
 	}
@@ -78,6 +81,19 @@ func publishFrom(ctx context.Context, out io.Writer, source, apiURL string, chec
 	}
 	_, _ = fmt.Fprintf(out, "\n✓ Sent %s %s. Aircast reviews it and emails you the answer.\n", p.ID, p.Version)
 	return nil
+}
+
+func shown(files []string) []string {
+	own := make([]string, 0, len(files))
+	for _, name := range files {
+		if !strings.HasPrefix(name, "lib/") {
+			own = append(own, name)
+		}
+	}
+	if len(own) == len(files) {
+		return own
+	}
+	return append(own, fmt.Sprintf("lib, files: %d", len(files)-len(own)))
 }
 
 func send(ctx context.Context, archive []byte, apiURL string, tokens *auth.TokenStore) error {
