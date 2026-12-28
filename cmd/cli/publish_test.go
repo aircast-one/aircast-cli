@@ -123,10 +123,10 @@ func TestPublishSendsTheFolderWithoutHiddenAndBuiltFiles(t *testing.T) {
 	if want := []string{"extension.json", "lib/a.py", "main.py"}; !slices.Equal(names, want) {
 		t.Errorf("sent %v, want %v", names, want)
 	}
-	if !strings.Contains(out.String(), "lib, files: 1") {
-		t.Errorf("listed %q", out.String())
+	if !strings.Contains(out.String(), "lib/a.py") {
+		t.Errorf("didn't list the files:\n%s", out.String())
 	}
-	if !strings.Contains(out.String(), "Sent @jane/hello-drone 0.1.0") || store.signIns != 0 {
+	if !strings.Contains(out.String(), "@jane/hello-drone 0.1.0 is in the Aircast store") || store.signIns != 0 {
 		t.Errorf("signed in %d times, said %q", store.signIns, out.String())
 	}
 }

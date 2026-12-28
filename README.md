@@ -116,16 +116,15 @@ aircast-cli --logout
 ```bash
 aircast-cli create @jane/hello-drone
 cd hello-drone
-aircast-cli install pyserial
+aircast-cli install @aircast/siyi
 aircast-cli publish
 ```
 
 `create` makes a folder with a small working extension in Python. Use your Aircast username in place of `jane`.
 
-`install` puts Python libraries in `lib`, built for the drone's computer, and writes them to `requirements.txt`. Without a name, it installs everything in `requirements.txt`. It needs Python 3 with pip on your computer.
+`install` adds another extension that yours can't work without. It looks it up in the store and writes it to `dependencies` in `extension.json`, with the oldest version that works. A drone installs it together with yours, and its owner sees what both can do first.
 
-- Libraries that are partly compiled, such as numpy, are the drone's version, so they don't run on your computer.
-- A library with a Debian package can go in `packages` in `extension.json` instead, like `python3-numpy`. That keeps the zip small.
+An extension can be written in any language. Change `run` in `extension.json` to start your own program, built for 64-bit ARM Linux.
 
 Run it on your computer against a real drone:
 
@@ -141,7 +140,7 @@ In the folder that holds your `extension.json`:
 aircast-cli publish
 ```
 
-It packs the folder, signs you in through the browser the first time, and sends the extension to the Aircast store for review. If the store finds something to fix, it lists it. You get an email with the answer.
+It packs the folder, signs you in through the browser the first time, and puts the extension in the Aircast store at once. If the store finds something to fix, it lists it and publishes nothing.
 
 - Raise `version` in `extension.json` before you send an update.
 - Hidden files, `node_modules`, `dist` and `__pycache__` are left out. The command lists every file it packs.
