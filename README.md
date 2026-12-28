@@ -111,6 +111,28 @@ aircast-cli --logout
 ~/.aircast/token.json
 ```
 
+## Make an extension
+
+```bash
+aircast-cli create @jane/hello-drone
+cd hello-drone
+aircast-cli install pyserial
+aircast-cli publish
+```
+
+`create` makes a folder with a small working extension in Python. Use your Aircast username in place of `jane`.
+
+`install` puts Python libraries in `lib`, built for the drone's computer, and writes them to `requirements.txt`. Without a name, it installs everything in `requirements.txt`. It needs Python 3 with pip on your computer.
+
+- Libraries that are partly compiled, such as numpy, are the drone's version, so they don't run on your computer.
+- A library with a Debian package can go in `packages` in `extension.json` instead, like `python3-numpy`. That keeps the zip small.
+
+Run it on your computer against a real drone:
+
+```bash
+AIRCASTD_API=http://aircast.local python3 main.py
+```
+
 ## Publish an extension
 
 In the folder that holds your `extension.json`:

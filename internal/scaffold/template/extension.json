@@ -1,0 +1,9 @@
+{
+  "id": "%ID%",
+  "version": "0.1.0",
+  "name": "%NAME%",
+  "author": "%OWNER%",
+  "summary": "Shows the flight mode, battery and altitude on a web page.",
+  "run": ["python3", "main.py"],
+  "port": 8090
+}
