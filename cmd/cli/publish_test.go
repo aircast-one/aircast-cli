@@ -1,0 +1,169 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pavliha/aircast/aircast-cli/internal/auth"
+)
+
+const helloManifest = `{"id":"@jane/hello-drone","version":"0.1.0"}`
+
+type fakeStore struct {
+	*httptest.Server
+	uploaded []byte
+	signIns  int
+	answer   func(w http.ResponseWriter)
+}
+
+func newFakeStore(t *testing.T) *fakeStore {
+	t.Helper()
+	s := &fakeStore{answer: func(w http.ResponseWriter) { w.WriteHeader(http.StatusCreated); _, _ = io.WriteString(w, "{}") }}
+	mux := http.NewServeMux()
+	reply := func(w http.ResponseWriter, body any) { _ = json.NewEncoder(w).Encode(body) }
+	mux.HandleFunc("POST /v1/oauth2/cli/code", func(w http.ResponseWriter, _ *http.Request) {
+		reply(w, map[string]any{"device_code": "d", "user_code": "ABC", "expires_in": 60, "interval": 1})
+	})
+	mux.HandleFunc("POST /v1/oauth2/cli/token", func(w http.ResponseWriter, _ *http.Request) {
+		s.signIns++
+		reply(w, map[string]any{"access_token": "good"})
+	})
+	mux.HandleFunc("POST /v1/extensions/uploads", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer good" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		reply(w, map[string]string{"id": "u1", "upload_url": s.URL + "/bucket"})
+	})
+	mux.HandleFunc("PUT /bucket", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Error("the sign-in went to the file server")
+		}
+		s.uploaded, _ = io.ReadAll(r.Body)
+		if r.ContentLength != int64(len(s.uploaded)) {
+			t.Error("the upload doesn't say its size")
+		}
+	})
+	mux.HandleFunc("POST /v1/extensions/uploads/u1/submit", func(w http.ResponseWriter, _ *http.Request) { s.answer(w) })
+	s.Server = httptest.NewServer(mux)
+	t.Cleanup(s.Close)
+	return s
+}
+
+func tokensWith(t *testing.T, apiURL, token string) *auth.TokenStore {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	tokens, err := auth.NewTokenStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "" {
+		if err = tokens.SaveToken(&auth.StoredToken{AccessToken: token, ExpiresAt: time.Now().Add(time.Hour), APIURL: apiURL}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return tokens
+}
+
+func helloFolder(t *testing.T) string {
+	t.Helper()
+	folder := t.TempDir()
+	for name, text := range map[string]string{
+		"extension.json": helloManifest, "main.py": "print(1)", "lib/a.py": "", ".env": "SECRET=1",
+		".git/config": "", "node_modules/x.js": "", "dist/old.zip": "", "lib/__pycache__/a.pyc": "",
+	} {
+		file := filepath.Join(folder, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(filepath.Join(folder, "main.py"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return folder
+}
+
+func TestPublishSendsTheFolderWithoutHiddenAndBuiltFiles(t *testing.T) {
+	store := newFakeStore(t)
+	var out bytes.Buffer
+	if err := publishFrom(t.Context(), &out, helloFolder(t), store.URL, false, tokensWith(t, store.URL, "good")); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := zip.NewReader(bytes.NewReader(store.uploaded), int64(len(store.uploaded)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(archive.File))
+	for _, f := range archive.File {
+		names = append(names, f.Name)
+		if f.Name == "main.py" && f.Mode()&0o100 == 0 {
+			t.Error("the program lost its right to run")
+		}
+	}
+	if want := []string{"extension.json", "lib/a.py", "main.py"}; !slices.Equal(names, want) {
+		t.Errorf("sent %v, want %v", names, want)
+	}
+	if !strings.Contains(out.String(), "Sent @jane/hello-drone 0.1.0") || store.signIns != 0 {
+		t.Errorf("signed in %d times, said %q", store.signIns, out.String())
+	}
+}
+
+func TestPublishSignsInWhenTheOldSignInIsRefused(t *testing.T) {
+	store := newFakeStore(t)
+	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, false, tokensWith(t, store.URL, "old")); err != nil {
+		t.Fatal(err)
+	}
+	if store.signIns != 1 || len(store.uploaded) == 0 {
+		t.Errorf("signed in %d times, sent %d bytes", store.signIns, len(store.uploaded))
+	}
+}
+
+func TestPublishSaysWhatToFix(t *testing.T) {
+	store := newFakeStore(t)
+	for body, want := range map[string]string{
+		`{"error":"fix","problems":["version: use three numbers","run: missing"]}`: "the store found something to fix:\n  - version: use three numbers\n  - run: missing",
+		`{"code":422,"message":"send a higher version"}`:                           "send a higher version",
+	} {
+		store.answer = func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = io.WriteString(w, body)
+		}
+		err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, false, tokensWith(t, store.URL, "good"))
+		if err == nil || err.Error() != want {
+			t.Errorf("said %v, want %q", err, want)
+		}
+	}
+}
+
+func TestCheckSendsNothing(t *testing.T) {
+	store := newFakeStore(t)
+	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, true, tokensWith(t, store.URL, "")); err != nil {
+		t.Fatal(err)
+	}
+	if store.signIns != 0 || store.uploaded != nil {
+		t.Error("a check contacted the store")
+	}
+}
+
+func TestPublishNeedsAnExtension(t *testing.T) {
+	store := newFakeStore(t)
+	err := publishFrom(t.Context(), io.Discard, t.TempDir(), store.URL, false, tokensWith(t, store.URL, "good"))
+	if err == nil || !strings.Contains(err.Error(), "there is no extension.json") {
+		t.Errorf("said %v", err)
+	}
+}
