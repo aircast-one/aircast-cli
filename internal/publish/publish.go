@@ -8,11 +8,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
 
-const patience = 10 * time.Minute
+const (
+	patience    = 10 * time.Minute
+	uploadTries = 8
+)
 
 var (
 	ErrSignedOut = errors.New("you are signed out")
@@ -50,19 +54,38 @@ func (s Store) Send(ctx context.Context, archive []byte) error {
 }
 
 func (s Store) put(ctx context.Context, address string, archive []byte) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, address, bytes.NewReader(archive))
-	if err != nil {
-		return err
+	var broken error
+	for range uploadTries {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, address, bytes.NewReader(archive))
+		if err != nil {
+			return err
+		}
+		res, err := s.client.Do(req)
+		if err == nil {
+			return stored(res)
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		broken = withoutAddress(err)
 	}
-	res, err := s.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("upload the zip: %w", err)
-	}
+	return fmt.Errorf("the upload broke off %d times, check your internet connection: %w", uploadTries, broken)
+}
+
+func stored(res *http.Response) error {
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode/100 != 2 {
 		return fmt.Errorf("upload the zip: the server answered %s", res.Status)
 	}
 	return nil
+}
+
+func withoutAddress(err error) error {
+	var failed *url.Error
+	if errors.As(err, &failed) {
+		return failed.Err
+	}
+	return err
 }
 
 func (s Store) post(ctx context.Context, path string, body, answer any) error {

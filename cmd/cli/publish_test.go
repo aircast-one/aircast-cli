@@ -23,6 +23,7 @@ type fakeStore struct {
 	*httptest.Server
 	uploaded []byte
 	signIns  int
+	breaks   int
 	answer   func(w http.ResponseWriter)
 }
 
@@ -49,6 +50,10 @@ func newFakeStore(t *testing.T) *fakeStore {
 	mux.HandleFunc("PUT /bucket", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {
 			t.Error("the sign-in went to the file server")
+		}
+		if s.breaks > 0 {
+			s.breaks--
+			panic(http.ErrAbortHandler)
 		}
 		s.uploaded, _ = io.ReadAll(r.Body)
 		if r.ContentLength != int64(len(s.uploaded)) {
@@ -147,6 +152,19 @@ func TestPublishSaysWhatToFix(t *testing.T) {
 		if err == nil || err.Error() != want {
 			t.Errorf("said %v, want %q", err, want)
 		}
+	}
+}
+
+func TestPublishSendsAgainWhenTheUploadBreaksOff(t *testing.T) {
+	store := newFakeStore(t)
+	store.breaks = 3
+	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, false, tokensWith(t, store.URL, "good")); err != nil {
+		t.Fatal(err)
+	}
+	store.breaks = 100
+	err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, false, tokensWith(t, store.URL, "good"))
+	if err == nil || !strings.Contains(err.Error(), "check your internet connection") || strings.Contains(err.Error(), "/bucket") {
+		t.Errorf("said %v", err)
 	}
 }
 
