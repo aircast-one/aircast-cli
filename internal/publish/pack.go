@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -133,10 +132,4 @@ func manifestIn(archive *zip.Reader) ([]byte, error) {
 	}
 	defer func() { _ = f.Close() }()
 	return io.ReadAll(io.LimitReader(f, 64<<10))
-}
-
-func MissesLibraries(source string) bool {
-	_, listed := os.Stat(filepath.Join(source, "requirements.txt"))
-	_, lib := os.Stat(filepath.Join(source, "lib"))
-	return listed == nil && errors.Is(lib, fs.ErrNotExist)
 }

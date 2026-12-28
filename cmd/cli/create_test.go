@@ -1,7 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,43 +47,43 @@ func TestCreateRefusesABadName(t *testing.T) {
 	}
 }
 
-func fakePip(t *testing.T, script string) string {
-	t.Helper()
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "python3"), []byte("#!/bin/sh\n"+script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin)
+func TestInstallAddsExtensionsThisOneNeeds(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("extension.json", []byte(helloManifest), 0o600); err != nil {
+	store := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		version, listed := map[string]string{"/v1/extensions/catalog/@aircast/siyi": "0.3.0+SNAPSHOT.20261227225836", "/v1/extensions/catalog/@jane/hello-drone": "0.1.0"}[r.URL.Path]
+		if !listed {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"id":%q,"version":%q,"name":"SIYI camera"}`, strings.TrimPrefix(r.URL.Path, "/v1/extensions/catalog/"), version)
+	}))
+	defer store.Close()
+	const before = `{"id":"@jane/hello-drone","run":["bin/hello"],"dependencies":{"@john/lens":"1.0.0","@aircast/siyi":"0.1.0"},"port":8090}`
+	if err := install(t.Context(), io.Discard, store.URL, []string{"@aircast/siyi"}); err == nil {
+		t.Error("worked outside an extension's folder")
+	}
+	if err := os.WriteFile("extension.json", []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return bin
-}
-
-func TestInstallGetsLibrariesForTheDroneAndRemembersThem(t *testing.T) {
-	bin := fakePip(t, `echo "$@" > "${0%/*}/asked"`)
-	for _, libraries := range [][]string{{"pyserial"}, {"pyserial", "smbus2==0.5.0"}, nil} {
-		if err := scaffold.Install(t.Context(), io.Discard, libraries); err != nil {
-			t.Fatal(err)
+	for _, id := range []string{"@john/missing", "@jane/hello-drone", "siyi", "@aircast/"} {
+		if err := install(t.Context(), io.Discard, store.URL, []string{"@aircast/siyi", id}); err == nil {
+			t.Errorf("took %s", id)
 		}
 	}
-	listed, _ := os.ReadFile("requirements.txt")
-	asked, _ := os.ReadFile(filepath.Join(bin, "asked"))
-	if string(listed) != "pyserial\nsmbus2==0.5.0\n" {
-		t.Errorf("remembered %q", listed)
+	if same, _ := os.ReadFile("extension.json"); string(same) != before {
+		t.Errorf("a failed install changed the file:\n%s", same)
 	}
-	if !strings.Contains(string(asked), "aarch64") || !strings.HasSuffix(strings.TrimSpace(string(asked)), "-r requirements.txt") {
-		t.Errorf("asked pip for %s", asked)
+	if err := install(t.Context(), io.Discard, store.URL, []string{"@aircast/siyi"}); err != nil {
+		t.Fatal(err)
 	}
+	const want = `{
+  "id": "@jane/hello-drone",
+  "run": ["bin/hello"],
+  "dependencies": {"@aircast/siyi": "0.3.0", "@john/lens": "1.0.0"},
+  "port": 8090
 }
-
-func TestInstallForgetsALibraryThatFailed(t *testing.T) {
-	fakePip(t, "exit 1")
-	if err := scaffold.Install(t.Context(), io.Discard, []string{"nonsense"}); err == nil {
-		t.Error("said a failed library is installed")
-	}
-	if _, err := os.Stat("requirements.txt"); err == nil {
-		t.Error("remembered a library that isn't there")
+`
+	if got, _ := os.ReadFile("extension.json"); string(got) != want {
+		t.Errorf("wrote:\n%s", got)
 	}
 }
