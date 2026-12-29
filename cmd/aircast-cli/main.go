@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/aircast-one/aircast-cli/internal/api"
@@ -49,6 +50,10 @@ func main() {
 		if run, known := commands[os.Args[1]]; known {
 			os.Exit(run(os.Args[2:]))
 		}
+	}
+	if unknownCommand(os.Args[1:]) {
+		_, _ = fmt.Fprintf(os.Stderr, "There is no command %q. See them all: aircast-cli --help\n", os.Args[1])
+		os.Exit(2)
 	}
 
 	_ = godotenv.Load()
@@ -235,6 +240,14 @@ func main() {
 		logger.WithError(err).Error("Error during shutdown")
 	}
 	fmt.Println("✓ Bridge stopped")
+}
+
+func unknownCommand(args []string) bool {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return false
+	}
+	_, known := commands[args[0]]
+	return !known
 }
 
 func buildWebSocketURL(apiURL, deviceID string) string {

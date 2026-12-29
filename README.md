@@ -52,20 +52,16 @@ Authentication required...
 ║                   Aircast Authentication                      ║
 ╚═══════════════════════════════════════════════════════════════╝
 
-To authenticate aircast-cli, please visit:
+To authenticate aircast-cli, visit this URL:
 
-  https://dev.aircast.one/activate
-
-And enter this code:
-
-  ABC-DEF
+  https://app.aircast.one/activate?user_code=ABCD-EFGH
 
 Code expires in 15 minutes.
 
 Waiting for authorization...
 ```
 
-Visit the URL, enter the code, and you're done! The token is saved to `~/.aircast/token.json` for future use.
+Open the URL, approve, and you're done! The token is saved to `~/.aircast/token.json` for future use.
 
 ### Subsequent Runs
 
@@ -94,9 +90,9 @@ aircast-cli \
 
 ### Command Line Options
 
-- `--device <id>` - Device ID to connect to (required)
-- `--api <url>` - API base URL (default: https://api.dev.aircast.one)
-- `--tcp <address>` - TCP listen address (default: 127.0.0.1:14550)
+- `--device <id>` - Device ID to connect to (asks when left out)
+- `--api <url>` - API base URL (default: https://api.aircast.one)
+- `--tcp <address>` - TCP listen address (default: 127.0.0.1:5169)
 - `--udp <address>` - UDP listen address (optional)
 - `--login` - Force re-authentication (clear stored token)
 - `--logout` - Clear stored authentication token
@@ -199,16 +195,7 @@ The token can only publish your extensions. `aircast-cli token` lists yours, and
 
 ## Authentication
 
-Authentication uses **OAuth2 Device Code Flow** (RFC 8628) - the same flow used by:
-```bash
-# Login to get token
-curl -X POST https://api.dev.aircast.one/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"your@email.com","password":"yourpassword"}'
-
-# Response will contain the token
-{"token":"eyJhbGc..."}
-```
+Authentication uses **OAuth2 Device Code Flow** (RFC 8628): you approve the sign-in in your browser, and the command line never sees your password.
 
 ## Connecting Ground Control Software
 
@@ -224,7 +211,7 @@ curl -X POST https://api.dev.aircast.one/v1/auth/login \
    - Add new connection
    - Type: **TCP**
    - Server Address: **127.0.0.1**
-   - Port: **14550**
+   - Port: **5169**
    - Click **OK** and **Connect**
 
 ### Mission Planner
@@ -237,7 +224,7 @@ curl -X POST https://api.dev.aircast.one/v1/auth/login \
 2. In Mission Planner:
    - Top right dropdown: Select **TCP**
    - Click **Connect**
-   - Enter **127.0.0.1:14550**
+   - Enter **127.0.0.1:5169**
    - Click **OK**
 
 ### MAVProxy
@@ -247,7 +234,7 @@ curl -X POST https://api.dev.aircast.one/v1/auth/login \
 aircast-cli --device YOUR_DEVICE_ID
 
 # In another terminal, start MAVProxy
-mavproxy.py --master=tcp:127.0.0.1:14550
+mavproxy.py --master=tcp:127.0.0.1:5169
 ```
 
 ## Features
@@ -289,10 +276,10 @@ Failed to connect to WebSocket: websocket: bad handshake
 ### TCP port already in use
 
 ```
-Failed to start TCP listener: listen tcp 127.0.0.1:14550: bind: address already in use
+Failed to start TCP listener: listen tcp 127.0.0.1:5169: bind: address already in use
 ```
 
-**Solution**: Another application is using port 14550. Either:
+**Solution**: Another application is using port 5169. Either:
 - Stop the other application
 - Use a different port: `--tcp 127.0.0.1:14551`
 
