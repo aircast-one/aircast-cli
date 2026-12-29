@@ -47,7 +47,7 @@ A field that isn't listed here is refused.
 | `permissions` | `drone`: call the drone's API. `network`: the internet. `camera`, `serial`, `pins`: that hardware. `full`: root, only from the store |
 | `packages` | Debian packages to install with it |
 | `dependencies` | Other extensions it can't work without: `aircast-cli install @aircast/siyi` adds them |
-| `needs` | Jobs another extension must do, whatever its make: `link`, `gimbal`, `detections`, `video-output`, `recordings` |
+| `needs` | Jobs another extension must do, whatever its make: `link`, `gimbal`, `detections`, `video-output`, `recordings`, `player` |
 | `provides` | The same jobs, when this extension does them |
 | `places` | Where else its page shows: `menu`, `camera`, `flight` |
 | `does`, `worksWith`, `without`, `category`, `guide`, `source` | Texts for the store |

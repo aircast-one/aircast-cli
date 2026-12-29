@@ -59,6 +59,7 @@
   {"name": "payload dropper from the sandbox", "changes": {"provides": ["dropper"]}, "problem": "provides:"},
   {"name": "video export", "changes": {"provides": ["video-export"], "permissions": ["full"]}},
   {"name": "recordings", "changes": {"provides": ["recordings"]}},
+  {"name": "video player", "changes": {"provides": ["player"]}},
   {"name": "camera it finds", "changes": {"cameras": [{"id": "siyi", "label": "SIYI camera", "models": "A8 mini, ZR10, ZT30", "photo": "https://media.aircast.one/cameras/siyi.webp", "cidr": "192.168.144.2/24", "host": "192.168.144.25", "name": "siyi"}]}},
   {"name": "camera without a label", "changes": {"cameras": [{"id": "siyi", "label": "", "models": "A8 mini, ZR10, ZT30", "photo": "https://media.aircast.one/cameras/siyi.webp", "cidr": "192.168.144.2/24", "host": "192.168.144.25", "name": "siyi"}]}, "problem": "cameras:"},
   {"name": "camera on the internet", "changes": {"cameras": [{"id": "siyi", "label": "SIYI camera", "models": "A8 mini, ZR10, ZT30", "photo": "https://media.aircast.one/cameras/siyi.webp", "cidr": "8.8.8.1/24", "host": "8.8.8.8", "name": "siyi"}]}, "problem": "cameras:"},
