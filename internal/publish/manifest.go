@@ -20,6 +20,7 @@ const (
 	localOwner       = "local"
 	permissionFull   = "full"
 	permissionCamera = "camera"
+	permissionLogin  = "camera-login"
 	permissionDrone  = "drone"
 	permissionNet    = "network"
 	roleVideo        = "video-output"
@@ -40,7 +41,7 @@ var (
 	interfaceName   = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$`)
 	devicePort      = regexp.MustCompile(`^(lo$|eth|en[dopsx]|wlan|wl[opsx]|wwan|ww[opsx]|ppp|usb)`)
 	serviceName     = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.@-]*\.service$`)
-	permissions     = []string{permissionFull, permissionCamera, "serial", "pins", permissionDrone, permissionNet}
+	permissions     = []string{permissionFull, permissionCamera, permissionLogin, "serial", "pins", permissionDrone, permissionNet}
 	settingTypes    = []string{"", "text", "number", "password", settingSelect}
 	sandboxedRoles  = []string{"link", "detections", roleVideo, "gimbal", "recordings"}
 	allRoles        = append(slices.Clone(sandboxedRoles), "mcp", "ground-station", "cloud", roleRemoteAccess, "dropper", "video-export")
@@ -159,6 +160,7 @@ func (m Manifest) problems() Problems {
 		require(!slices.Contains(m.Provides, name), "needs: leave out %q, because this extension provides it", name)
 	}
 	require(len(m.Needs) == 0 || m.Port != 0 || m.may(permissionDrone, permissionNet), "permissions: add %q, because other extensions are called through Aircast", permissionDrone)
+	require(!slices.Contains(m.Permissions, permissionLogin) || m.MayAskDrone(), "permissions: add %q, because %q is read through Aircast", permissionDrone, permissionLogin)
 	require(m.MinAircast == "" || versionPattern.MatchString(m.MinAircast), "minAircast: use three numbers, like 1.4.0")
 	require(!slices.Contains(m.Provides, roleVideo) || m.may(permissionCamera), "permissions: add %q, because %q gets the cameras' video", permissionCamera, roleVideo)
 	for _, name := range m.Places {
