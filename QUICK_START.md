@@ -25,18 +25,18 @@ That's it! You'll be prompted to authenticate once. After that, just run the sam
 
 ## Connect Ground Station
 
-The CLI creates a TCP server on `127.0.0.1:14550` by default.
+The CLI creates a TCP server on `127.0.0.1:5169` by default.
 
 **QGroundControl:**
 - Settings → Comm Links → Add
-- Type: TCP, Host: 127.0.0.1, Port: 14550
+- Type: TCP, Host: 127.0.0.1, Port: 5169
 
 **Mission Planner:**
-- Top dropdown: TCP → Connect → 127.0.0.1:14550
+- Top dropdown: TCP → Connect → 127.0.0.1:5169
 
 **MAVProxy:**
 ```bash
-mavproxy.py --master=tcp:127.0.0.1:14550
+mavproxy.py --master=tcp:127.0.0.1:5169
 ```
 
 ## Options
@@ -67,14 +67,14 @@ mavproxy.py --master=tcp:127.0.0.1:14550
 - Ensure you have access to the device
 
 **"Port already in use"**
-- Another app is using port 14550
+- Another app is using port 5169
 - Use `--tcp 127.0.0.1:14551` to use a different port
 
 ## Architecture
 
 ```
 [QGC/Mission Planner] ←→ TCP ←→ [aircast-cli] ←→ WebSocket ←→ [Aircast API] ←→ [Device]
-                      14550                      OAuth2 Auth
+                      5169                       OAuth2 Auth
 ```
 
 ## Security
