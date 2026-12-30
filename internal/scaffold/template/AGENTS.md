@@ -63,8 +63,9 @@ A `port` includes the `drone` permission and the local network. Without a port a
 | Call | What |
 | --- | --- |
 | `GET /api/v1/vehicle` | Mode, battery, position and speed, once |
-| `GET /api/v1/events?topics=vehicle,cameras` | The same live, as server-sent events. Topics: `vehicle`, `cameras`, `gimbal`, `detections`, `uplink`, and what an extension publishes: `@jane/sprayer/tank` is `GET /tank/events` of the extension that provides `@jane/sprayer`, `null` while none does |
+| `GET /api/v1/events?topics=vehicle,cameras` | The same live, as server-sent events. Topics: `vehicle`, `cameras`, `uplink`, and what extensions publish: `@jane/sprayer/tank` is `GET /tank/events` of every extension that provides `@jane/sprayer`, and `gimbal/gimbal` where each gimbal points, as `{"@aircast/siyi": {…}}`, `{}` while none does |
 | `GET /api/v1/roles` | Which extension does which job: `{"gimbal": "@aircast/siyi"}` |
+| `GET /api/v1/roles/gimbal` | Every extension that does this job: `["@aircast/siyi"]` |
 | `GET /api/v1/extensions/{id}/gimbal` | Where the gimbal points |
 | `POST /api/v1/extensions/{id}/gimbal/point` | `{"pitch": -90, "yaw": 0}`, degrees, -90 is straight down |
 | `POST /api/v1/extensions/{id}/gimbal/camera` | `{"action": "photo"}`, also `record-start`, `record-stop`, `zoom-in`, `zoom-out`, `zoom-stop` |

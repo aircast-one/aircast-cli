@@ -40,9 +40,9 @@ const (
 //go:embed aircast.css
 var stylesheet []byte
 
-var topics = map[string]any{"cameras": []string{}, "gimbal": map[string]any{}, "detections": map[string]any{}, "uplink": map[string]any{"kind": "wi-fi", "interface": "wlan0"}}
+var topics = map[string]any{"cameras": []string{}, "uplink": map[string]any{"kind": "wi-fi", "interface": "wlan0"}}
 
-var namedTopic = regexp.MustCompile(`^@[a-z][a-z0-9-]*/[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$`)
+var extensionTopic = regexp.MustCompile(`^(@[a-z][a-z0-9-]*/)?[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$`)
 
 type Extension struct {
 	ID        string
@@ -68,6 +68,7 @@ func New(e Extension, every time.Duration) *Drone {
 func (d *Drone) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/vehicle", func(w http.ResponseWriter, _ *http.Request) { answer(w, http.StatusOK, d.vehicle()) })
+	mux.HandleFunc("GET /api/v1/roles/{role...}", func(w http.ResponseWriter, _ *http.Request) { answer(w, http.StatusOK, []string{}) })
 	mux.HandleFunc("GET /api/v1/roles", func(w http.ResponseWriter, _ *http.Request) { answer(w, http.StatusOK, map[string]string{}) })
 	mux.HandleFunc("GET /api/v1/extensions", func(w http.ResponseWriter, _ *http.Request) {
 		answer(w, http.StatusOK, map[string]any{"extensions": []any{map[string]string{"id": d.ID, "name": d.Name, "version": d.Version, "state": "running"}}})
@@ -248,7 +249,7 @@ func tenth(value float64) float64 { return math.Round(value*10) / 10 }
 func (d *Drone) events(w http.ResponseWriter, r *http.Request) {
 	asked := strings.Split(r.URL.Query().Get("topics"), ",")
 	for _, topic := range asked {
-		if _, known := topics[topic]; !known && topic != "vehicle" && !namedTopic.MatchString(topic) {
+		if _, known := topics[topic]; !known && topic != "vehicle" && !extensionTopic.MatchString(topic) {
 			refuse(w, http.StatusBadRequest, fmt.Sprintf("topics: %q isn't one of vehicle, %s, or a topic of an extension like @jane/sprayer/tank", topic, strings.Join(slices.Sorted(maps.Keys(topics)), ", ")))
 			return
 		}
@@ -259,9 +260,12 @@ func (d *Drone) events(w http.ResponseWriter, r *http.Request) {
 	defer tick.Stop()
 	for {
 		for _, topic := range asked {
-			state := topics[topic]
-			if topic == "vehicle" {
+			state, known := topics[topic]
+			switch {
+			case topic == "vehicle":
 				state = d.vehicle()
+			case !known:
+				state = map[string]any{}
 			}
 			raw, _ := json.Marshal(state)
 			if sent[topic] == string(raw) {
