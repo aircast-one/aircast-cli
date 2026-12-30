@@ -49,7 +49,7 @@ A field that isn't listed here is refused.
 | `dependencies` | Other extensions it can't work without: `aircast-cli install @aircast/siyi` adds them |
 | `needs` | Jobs another extension must do, whatever its make: `link`, `gimbal`, `detections`, `video-output`, `recordings`, `player`, or a job named like an extension: `@jane/sprayer` |
 | `provides` | The same jobs, when this extension does them |
-| `places` | Where else its page shows: `menu`, `camera`, `flight` |
+| `places` | Where else its page shows: `menu`, `camera`, `flight`, and `watch` for controls and drawings over the video |
 | `does`, `worksWith`, `without`, `category`, `guide`, `source` | Texts for the store |
 | `cameras` | Network cameras it works with: `id`, `label`, `models`, `host` (the camera's address), `cidr` (the drone's address on that network, like `192.168.144.2/24`), `name`. The drone offers them when someone adds a camera |
 | `minAircast` | The oldest drone software it runs on |
@@ -209,7 +209,7 @@ The drone asks for the page only while somebody looks at it, and waits 1 second 
 | `picture` | `path` of a JPEG or PNG this program serves, and `text` that describes it. The page reads it again up to 4 times a second, so it can be live |
 | `folded` | `title`, `blocks`, `open` |
 
-A field has `name`, `label`, `type`, `value`, `placeholder`, `hint` and `required`. Its type is `text`, `password`, `number`, `select` with `options`: `[{"value", "label"}]`, `file` with `accept`, or `checkbox`.
+A field has `name`, `label`, `type`, `value`, `placeholder`, `hint` and `required`. Its type is `text`, `password`, `number`, `select` with `options`: `[{"value", "label"}]`, `file` with `accept`, `checkbox`, or `slider` with `min`, `max`, `step` and `unit`.
 
 A form is sent to this same program: `path` `/settings` arrives as `PUT /settings` on the socket. It is JSON and every value is a string. An unticked checkbox is left out. Check the values yourself. Answer 200 with JSON, or 400 with `{"error", "field"}`. Try both:
 
@@ -219,5 +219,21 @@ curl -X PUT http://127.0.0.1:8780/api/v1/extensions/%ID%/settings -d '{"limit": 
 ```
 
 `places` in `extension.json` puts more on the drone's other pages. Each place asks for its own page in the same format: `menu` asks `GET /page/menu`, `camera` asks `GET /page/camera?camera=cam`, `flight` asks `GET /page/flight`.
+
+`watch` puts controls and drawings over the live video. It asks `GET /page/watch/events?camera=cam` and keeps it open: answer with server-sent events, one now and one on every change, each a whole page on one `data:` line:
+
+```json
+{"sections": [{"title": "Winch", "blocks": [
+  {"type": "row", "title": "Rope", "text": "12 m out"},
+  {"type": "form", "form": {"method": "PUT", "path": "/speed", "fields": [{"name": "level", "label": "Speed", "type": "slider", "value": "40", "max": 100, "step": 5, "unit": "%"}]}},
+  {"type": "form", "form": {"label": "Cut the rope", "method": "POST", "path": "/cut", "danger": true, "confirm": "The load falls. Cut it?"}}
+]}], "shapes": [
+  {"type": "box", "x": 0.4, "y": 0.4, "w": 0.2, "h": 0.25, "label": "Landing pad", "tone": "ok"},
+  {"type": "line", "points": [[0.1, 0.8], [0.3, 0.7]], "tone": "attention"},
+  {"type": "text", "x": 0.1, "y": 0.2, "label": "Wind 4 m/s"}
+]}
+```
+
+Only `row`, `text`, `alert` and `form` show there. A form without a `label` has no button: it is sent when a value changes. `shapes` are drawn on the picture: places go from 0 to 1, from its top left corner. The simulator answers `event: problems` for a page the drone can't draw. Seeing it over a video needs a real drone.
 
 More: https://aircast.one/docs/extensions/api, https://aircast.one/docs/extensions/settings-page, https://aircast.one/docs/extensions/manifest

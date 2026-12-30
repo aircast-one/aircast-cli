@@ -13,7 +13,7 @@ type tone string
 
 var (
 	tones   = []tone{"", "ok", "attention", "problem", "neutral", "idle"}
-	fields  = []string{"", "text", "password", "number", "select", "file", "checkbox"}
+	fields  = []string{"", "text", "password", "number", "select", "file", "checkbox", "slider"}
 	methods = []string{"POST", "PUT", "PATCH", "DELETE"}
 	filled  = map[string]func(block) bool{
 		"text":     func(b block) bool { return b.Text != "" },
@@ -36,7 +36,7 @@ var (
 	}
 )
 
-func pageProblems(raw []byte) []string {
+func pageProblems(raw []byte, watch bool) []string {
 	var p page
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -45,12 +45,35 @@ func pageProblems(raw []byte) []string {
 	}
 	problems := toneProblems("status", p.Status.Tone)
 	for i, s := range p.Sections {
-		problems = append(problems, blockProblems(fmt.Sprintf("sections[%d]", i), s.Blocks)...)
+		problems = append(problems, blockProblems(fmt.Sprintf("sections[%d]", i), s.Blocks, watch)...)
+	}
+	for i, s := range p.Shapes {
+		problems = append(problems, shapeProblems(fmt.Sprintf("shapes[%d]", i), s)...)
 	}
 	return problems
 }
 
-func blockProblems(at string, blocks []block) []string {
+func shapeProblems(at string, s shape) []string {
+	problems := toneProblems(at, s.Tone)
+	switch {
+	case !slices.Contains([]string{"box", "line", "text"}, s.Type):
+		problems = append(problems, fmt.Sprintf("%s: %q isn't a type of shape: use box, line or text", at, s.Type))
+	case s.Type == "line" && len(s.Points) < 2:
+		problems = append(problems, at+": line needs points, like [[0.1, 0.8], [0.3, 0.7]]")
+	case s.Type == "box" && (s.W <= 0 || s.H <= 0):
+		problems = append(problems, at+": box needs w and h")
+	case s.Type == "text" && s.Label == "":
+		problems = append(problems, at+": text needs label")
+	}
+	for _, n := range append(slices.Concat(s.Points...), s.X, s.Y, s.X+s.W, s.Y+s.H) {
+		if n < 0 || n > 1.001 {
+			return append(problems, at+": places on the picture go from 0 to 1")
+		}
+	}
+	return problems
+}
+
+func blockProblems(at string, blocks []block, watch bool) []string {
 	var problems []string
 	for i, b := range blocks {
 		where := fmt.Sprintf("%s.blocks[%d]", at, i)
@@ -66,36 +89,37 @@ func blockProblems(at string, blocks []block) []string {
 			problems = append(problems, toneProblems(where+".badge", b.Badge.Tone)...)
 		}
 		if b.Form != nil {
-			problems = append(problems, formProblems(where+".form", *b.Form)...)
+			problems = append(problems, formProblems(where+".form", *b.Form, watch && len(b.Form.Fields) > 0)...)
 		}
 		if b.Toggle != nil {
-			problems = append(problems, formProblems(where+".toggle.start", b.Toggle.Start)...)
-			problems = append(problems, formProblems(where+".toggle.stop", b.Toggle.Stop)...)
+			problems = append(problems, formProblems(where+".toggle.start", b.Toggle.Start, true)...)
+			problems = append(problems, formProblems(where+".toggle.stop", b.Toggle.Stop, true)...)
 		}
 		for j, it := range b.Items {
 			for k, action := range it.Actions {
-				problems = append(problems, formProblems(fmt.Sprintf("%s.items[%d].actions[%d]", where, j, k), action)...)
+				problems = append(problems, formProblems(fmt.Sprintf("%s.items[%d].actions[%d]", where, j, k), action, false)...)
 			}
 		}
-		problems = append(problems, blockProblems(where, b.Blocks)...)
+		problems = append(problems, blockProblems(where, b.Blocks, watch)...)
 	}
 	return problems
 }
 
-func formProblems(at string, f form) []string {
+func formProblems(at string, f form, unlabelled bool) []string {
 	var problems []string
 	require := func(ok bool, format string, args ...any) {
 		if !ok {
 			problems = append(problems, at+": "+fmt.Sprintf(format, args...))
 		}
 	}
-	require(f.Label != "", "write a label for the button")
+	require(f.Label != "" || unlabelled, "write a label for the button")
 	require(slices.Contains(methods, f.Method), "method %q isn't one of %s", f.Method, strings.Join(methods, ", "))
 	require(strings.HasPrefix(f.Path, "/"), "path %q must start with /, like /settings", f.Path)
 	for _, input := range f.Fields {
 		require(input.Name != "", "a field has no name")
 		require(slices.Contains(fields, input.Type), "%q isn't a type of field: use one of %s", input.Type, strings.Join(fields[1:], ", "))
 		require(input.Type != "select" || len(input.Options) > 0, "the select %q has no options", input.Name)
+		require(input.Type != "slider" || input.Max > input.Min, "the slider %q needs a max above its min", input.Name)
 	}
 	return problems
 }
@@ -110,6 +134,18 @@ func toneProblems(at string, t tone) []string {
 type page struct {
 	Status   status    `json:"status"`
 	Sections []section `json:"sections"`
+	Shapes   []shape   `json:"shapes,omitempty"`
+}
+
+type shape struct {
+	Type   string      `json:"type"`
+	X      float64     `json:"x"`
+	Y      float64     `json:"y"`
+	W      float64     `json:"w,omitempty"`
+	H      float64     `json:"h,omitempty"`
+	Points [][]float64 `json:"points,omitempty"`
+	Label  string      `json:"label,omitempty"`
+	Tone   tone        `json:"tone,omitempty"`
 }
 
 type status struct {
@@ -269,6 +305,10 @@ type field struct {
 	Options     []option `json:"options,omitempty"`
 	Accept      string   `json:"accept,omitempty"`
 	Required    bool     `json:"required,omitempty"`
+	Min         float64  `json:"min,omitempty"`
+	Max         float64  `json:"max,omitempty"`
+	Step        float64  `json:"step,omitempty"`
+	Unit        string   `json:"unit,omitempty"`
 }
 
 type option struct {

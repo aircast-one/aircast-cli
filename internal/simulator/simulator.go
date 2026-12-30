@@ -1,6 +1,7 @@
 package simulator
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	_ "embed"
@@ -33,6 +34,7 @@ const (
 	metresPerDeg = 111320.0
 	maxChange    = 64 << 10
 	pageWithin   = time.Second
+	maxEvent     = 1 << 20
 )
 
 //go:embed aircast.css
@@ -102,7 +104,40 @@ type wrongPage []string
 
 func (w wrongPage) Error() string { return strings.Join(w, "; ") }
 
-func isPage(path string) bool { return path == "/page" || strings.HasPrefix(path, "/page/") }
+const watchEvents = "/page/watch/events"
+
+func isPage(path string) bool {
+	return path == "/page" || strings.HasPrefix(path, "/page/") && path != watchEvents
+}
+
+func checkedEvents(events io.ReadCloser) io.ReadCloser {
+	out, in := io.Pipe()
+	go func() {
+		defer func() { _ = events.Close() }()
+		lines := bufio.NewScanner(events)
+		lines.Buffer(nil, maxEvent)
+		for lines.Scan() {
+			if _, err := fmt.Fprintln(in, checkedLine(lines.Text())); err != nil {
+				return
+			}
+		}
+		in.CloseWithError(lines.Err())
+	}()
+	return out
+}
+
+func checkedLine(line string) string {
+	page, ok := strings.CutPrefix(line, "data:")
+	if !ok {
+		return line
+	}
+	problems := pageProblems([]byte(page), true)
+	if len(problems) == 0 {
+		return line
+	}
+	raw, _ := json.Marshal(problems)
+	return "event: problems\ndata: " + string(raw)
+}
 
 func (d *Drone) extension() http.Handler {
 	proxy := &httputil.ReverseProxy{
@@ -111,6 +146,10 @@ func (d *Drone) extension() http.Handler {
 			return (&net.Dialer{}).DialContext(ctx, "unix", d.Socket)
 		}},
 		ModifyResponse: func(res *http.Response) error {
+			if res.Request.Method == http.MethodGet && res.Request.URL.Path == watchEvents && res.StatusCode == http.StatusOK {
+				res.Body = checkedEvents(res.Body)
+				return nil
+			}
 			if res.Request.Method != http.MethodGet || !isPage(res.Request.URL.Path) || res.StatusCode != http.StatusOK {
 				return nil
 			}
@@ -118,7 +157,7 @@ func (d *Drone) extension() http.Handler {
 			if err != nil {
 				return err
 			}
-			if problems := pageProblems(raw); len(problems) > 0 {
+			if problems := pageProblems(raw, false); len(problems) > 0 {
 				return wrongPage(problems)
 			}
 			res.Body = io.NopCloser(bytes.NewReader(raw))

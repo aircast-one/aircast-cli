@@ -14,6 +14,7 @@
   {"name": "provides a link", "changes": {"provides": ["link"]}},
   {"name": "camera logins read through Aircast", "changes": {"permissions": ["network", "camera-login"], "port": 0}},
   {"name": "video kept on the drone", "changes": {"provides": ["video-output"], "permissions": ["camera"], "places": ["flight"]}},
+  {"name": "controls on the watch page", "changes": {"places": ["watch"]}},
   {"name": "newest aircast only", "changes": {"minAircast": "1.4.0"}},
   {"name": "no owner", "changes": {"id": "hello-drone"}, "problem": "id:"},
   {"name": "Aircast's lookalike", "changes": {"id": "@aircast-one/gimbal"}, "problem": "id:"},

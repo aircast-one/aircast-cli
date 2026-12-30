@@ -17,7 +17,15 @@ func TestThePageInTheGuideForAIsCanBeDrawn(t *testing.T) {
 		t.Fatal("the guide has no page")
 	}
 	sample, _, _ = strings.Cut(sample, "```")
-	if problems := pageProblems([]byte(`{"status"` + sample)); len(problems) > 0 {
+	if problems := pageProblems([]byte(`{"status"`+sample), false); len(problems) > 0 {
+		t.Error(problems)
+	}
+	_, watch, found := strings.Cut(string(guide), "```json\n{\"sections\"")
+	if !found {
+		t.Fatal("the guide has no watch page")
+	}
+	watch, _, _ = strings.Cut(watch, "```")
+	if problems := pageProblems([]byte(`{"sections"`+watch), true); len(problems) > 0 {
 		t.Error(problems)
 	}
 	for kind := range filled {
@@ -38,7 +46,7 @@ func TestAPictureNeedsAPathOfTheExtension(t *testing.T) {
 		"from elsewhere": {`{"type": "picture", "path": "https://example.com/a.jpg"}`, refused},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := pageProblems([]byte(`{"status": {}, "sections": [{"blocks": [` + c.block + `]}]}`))
+			got := pageProblems([]byte(`{"status": {}, "sections": [{"blocks": [`+c.block+`]}]}`), false)
 			if !slices.Equal(got, c.want) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
