@@ -24,7 +24,6 @@ const (
 	permissionDrone  = "drone"
 	permissionNet    = "network"
 	roleVideo        = "video-output"
-	roleRemoteAccess = "remote-access"
 	settingSelect    = "select"
 	maxDependencies  = 20
 	maxCameras       = 10
@@ -44,7 +43,7 @@ var (
 	permissions     = []string{permissionFull, permissionCamera, permissionLogin, "serial", "pins", permissionDrone, permissionNet}
 	settingTypes    = []string{"", "text", "number", "password", settingSelect}
 	sandboxedRoles  = []string{"link", "detections", roleVideo, "gimbal", "recordings", "player"}
-	allRoles        = append(slices.Clone(sandboxedRoles), "mcp", "ground-station", "cloud", roleRemoteAccess, "video-export")
+	allRoles        = append(slices.Clone(sandboxedRoles), "mcp", "ground-station", "cloud", "remote-access", "video-export", "link-check")
 	places          = []string{"menu", "camera", "flight", "watch"}
 )
 
@@ -184,7 +183,7 @@ func (m Manifest) problems() Problems {
 		require(id != m.ID, "dependencies: leave out %q, because it is this extension", id)
 		require(versionPattern.MatchString(m.Dependencies[id]), "dependencies: give %s the oldest version that works, in three numbers like 1.0.0", id)
 	}
-	require(m.Tunnel == nil || (slices.Contains(m.Provides, roleRemoteAccess) && m.Tunnel.valid()), "tunnel: needs %q in provides, and an interface, a port, networks and an identity like /var/lib/vpn/node.state", roleRemoteAccess)
+	require(m.Tunnel == nil || (slices.Contains(m.Permissions, permissionFull) && m.Tunnel.valid()), "tunnel: needs the permission %q, and an interface, a port, networks and an identity like /var/lib/vpn/node.state", permissionFull)
 	require(len(m.Cameras) <= maxCameras, "cameras: list at most %d cameras", maxCameras)
 	for _, c := range m.Cameras {
 		require(c.valid(), "cameras: give %q an id and a name in lowercase letters, digits and dashes, a label, the camera's local address in host, and the drone's address on the same network in cidr, like 192.168.144.2/24", c.ID)
