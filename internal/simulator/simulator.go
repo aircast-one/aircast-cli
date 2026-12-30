@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -38,6 +39,8 @@ const (
 var stylesheet []byte
 
 var topics = map[string]any{"cameras": []string{}, "gimbal": map[string]any{}, "detections": map[string]any{}, "uplink": map[string]any{"kind": "wi-fi", "interface": "wlan0"}}
+
+var namedTopic = regexp.MustCompile(`^@[a-z][a-z0-9-]*/[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$`)
 
 type Extension struct {
 	ID        string
@@ -206,8 +209,8 @@ func tenth(value float64) float64 { return math.Round(value*10) / 10 }
 func (d *Drone) events(w http.ResponseWriter, r *http.Request) {
 	asked := strings.Split(r.URL.Query().Get("topics"), ",")
 	for _, topic := range asked {
-		if _, known := topics[topic]; !known && topic != "vehicle" {
-			refuse(w, http.StatusBadRequest, fmt.Sprintf("topics: %q isn't one of vehicle, %s", topic, strings.Join(slices.Sorted(maps.Keys(topics)), ", ")))
+		if _, known := topics[topic]; !known && topic != "vehicle" && !namedTopic.MatchString(topic) {
+			refuse(w, http.StatusBadRequest, fmt.Sprintf("topics: %q isn't one of vehicle, %s, or a topic of an extension like @jane/sprayer/tank", topic, strings.Join(slices.Sorted(maps.Keys(topics)), ", ")))
 			return
 		}
 	}

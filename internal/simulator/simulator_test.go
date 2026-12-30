@@ -80,7 +80,7 @@ func TestTheDroneTakesOffFliesHomeAndLands(t *testing.T) {
 func TestProgramsFollowTheDroneLive(t *testing.T) {
 	drone := httptest.NewServer(New(hello, time.Millisecond).Handler())
 	defer drone.Close()
-	res, err := http.Get(drone.URL + "/api/v1/events?topics=vehicle,cameras")
+	res, err := http.Get(drone.URL + "/api/v1/events?topics=vehicle,cameras,@jane/sprayer/tank")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +96,8 @@ func TestProgramsFollowTheDroneLive(t *testing.T) {
 	}
 	until("event: vehicle")
 	until("event: cameras")
+	until("event: @jane/sprayer/tank")
+	until("data: null")
 	ask(t, http.MethodPut, drone.URL+"/simulator/vehicle", `{"batteryPct": 7}`)
 	until(`"batteryPct":7`)
 
