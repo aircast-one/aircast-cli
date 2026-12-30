@@ -45,7 +45,7 @@ var (
 	settingTypes    = []string{"", "text", "number", "password", settingSelect}
 	sandboxedRoles  = []string{"link", "detections", roleVideo, "gimbal", "recordings", "player"}
 	allRoles        = append(slices.Clone(sandboxedRoles), "mcp", "ground-station", "cloud", roleRemoteAccess, "video-export")
-	places          = []string{"menu", "camera", "flight"}
+	places          = []string{"menu", "camera", "flight", "watch"}
 )
 
 type Manifest struct {

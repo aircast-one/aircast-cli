@@ -106,6 +106,63 @@ func TestProgramsFollowTheDroneLive(t *testing.T) {
 	}
 }
 
+func TestTheWatchPageIsCheckedAsItArrives(t *testing.T) {
+	folder, err := os.MkdirTemp("", "sim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.RemoveAll(folder) }()
+	socket := filepath.Join(folder, "api.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := `{"sections": [{"blocks": [{"type": "form", "form": {"method": "PUT", "path": "/speed", "fields": [{"name": "level", "type": "slider", "max": 100}]}}]}], "shapes": [{"type": "box", "x": 0.4, "y": 0.4, "w": 0.2, "h": 0.2}]}`
+	pages := make(chan string, 1)
+	program := &httptest.Server{Listener: listener, Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for page := range pages {
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", page)
+			w.(http.Flusher).Flush()
+		}
+	})}}
+	program.Start()
+	defer program.Close()
+	drone := httptest.NewServer(New(Extension{ID: "@jane/hello", Socket: socket}, time.Millisecond).Handler())
+	defer drone.Close()
+	pages <- good
+	res, err := http.Get(drone.URL + "/api/v1/extensions/@jane/hello/page/watch/events?camera=cam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	events := bufio.NewReader(res.Body)
+	next := func() string {
+		event := ""
+		for {
+			line, err := events.ReadString('\n')
+			if err != nil {
+				t.Fatal(err)
+			}
+			if line == "\n" {
+				return event
+			}
+			event += line
+		}
+	}
+	if got := next(); got != "data: "+good+"\n" {
+		t.Errorf("got %q", got)
+	}
+	pages <- `{"shapes": [{"type": "circle"}, {"type": "line", "points": [[0, 0]]}, {"type": "text", "x": 40, "label": "far"}]}`
+	got := next()
+	for _, problem := range []string{"event: problems", "isn't a type of shape", "line needs points", "from 0 to 1"} {
+		if !strings.Contains(got, problem) {
+			t.Errorf("no %q in %q", problem, got)
+		}
+	}
+	close(pages)
+}
+
 func TestCallsReachTheExtensionsOwnSocket(t *testing.T) {
 	folder, err := os.MkdirTemp("", "sim")
 	if err != nil {
@@ -126,7 +183,7 @@ func TestCallsReachTheExtensionsOwnSocket(t *testing.T) {
 	program := &httptest.Server{Listener: listener, Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, map[string]string{
 			"/page":        `{"status": {"text": "fine", "tone": "ok"}, "sections": [{"title": "", "blocks": [{"type": "alert", "text": "Land", "tone": "problem"}]}]}`,
-			"/page/flight": `{"status": {"tone": "good"}, "sections": [{"blocks": [{"type": "banner"}, {"type": "alert"}, {"type": "form", "form": {"label": "Save", "method": "GET", "path": "x", "fields": [{"name": "a", "type": "slider"}]}}]}]}`,
+			"/page/flight": `{"status": {"tone": "good"}, "sections": [{"blocks": [{"type": "banner"}, {"type": "alert"}, {"type": "form", "form": {"label": "Save", "method": "GET", "path": "x", "fields": [{"name": "a", "type": "dial"}]}}]}]}`,
 			"/page/menu":   `{"title": "x"}`,
 			"/settings":    `{"limit": "30"}`,
 		}[r.URL.Path])
@@ -143,7 +200,7 @@ func TestCallsReachTheExtensionsOwnSocket(t *testing.T) {
 		t.Fatalf("got %d %v", code, v)
 	}
 	code, v := ask(t, http.MethodGet, page+"/flight", "")
-	for _, problem := range []string{`tone "good"`, `"banner" isn't a type`, "alert needs text", `"GET" isn't one of`, `"x" must start with /`, `"slider" isn't a type`} {
+	for _, problem := range []string{`tone "good"`, `"banner" isn't a type`, "alert needs text", `"GET" isn't one of`, `"x" must start with /`, `"dial" isn't a type`} {
 		if code != http.StatusBadGateway || !strings.Contains(fmt.Sprint(v["problems"]), problem) {
 			t.Errorf("no %q in %d %v", problem, code, v)
 		}
