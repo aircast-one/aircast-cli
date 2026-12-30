@@ -60,6 +60,8 @@
   {"name": "known hardware", "changes": {"hardware": [{"name": "Quectel modem", "modalias": "usb:v2C7Cp*"}]}},
   {"name": "any hardware", "changes": {"hardware": [{"name": "Everything", "modalias": "usb:*"}]}, "problem": "hardware:"},
   {"name": "settings for the first start", "changes": {"setup": [{"name": "apn", "label": "APN", "hint": "From your operator"}, {"name": "metered", "label": "Data usage", "type": "select", "value": "auto", "options": [{"value": "auto", "label": "Automatic"}]}]}},
+  {"name": "settings named like the API", "changes": {"setup": [{"name": "authKey", "label": "Access key", "type": "password"}, {"name": "controlServer", "label": "Your own server"}]}},
+  {"name": "setting name with a dash", "changes": {"setup": [{"name": "auth-key", "label": "Access key"}]}, "problem": "setup:"},
   {"name": "made up setting type", "changes": {"setup": [{"name": "apn", "label": "APN", "type": "script"}]}, "problem": "setup:"},
   {"name": "select without options", "changes": {"setup": [{"name": "apn", "label": "APN", "type": "select"}]}, "problem": "setup:"},
   {"name": "tunnel for remote access", "changes": {"provides": ["remote-access"], "permissions": ["full"], "tunnel": {"interface": "vpn0", "port": 41641, "networks": ["100.64.0.0/10"], "identity": {"file": "/var/lib/vpn/node.state", "service": "vpn.service"}}}},

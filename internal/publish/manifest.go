@@ -35,7 +35,7 @@ var (
 	versionPattern  = regexp.MustCompile(`^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$`)
 	argumentPattern = regexp.MustCompile(`^[A-Za-z0-9_./:=,@+-]+$`)
 	modaliasPattern = regexp.MustCompile(`^[a-z0-9]+:[A-Za-z0-9*?_.,-]*[A-Za-z0-9]{4}[A-Za-z0-9*?_.,-]*$`)
-	settingPattern  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
+	settingPattern  = regexp.MustCompile(`^[a-z][a-zA-Z0-9_]{0,39}$`)
 	debianPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]+$`)
 	interfaceName   = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$`)
 	devicePort      = regexp.MustCompile(`^(lo$|eth|en[dopsx]|wlan|wl[opsx]|wwan|ww[opsx]|ppp|usb)`)
@@ -195,7 +195,7 @@ func (m Manifest) problems() Problems {
 		require(modaliasPattern.MatchString(h.Modalias), "hardware: %q doesn't name a device, like usb:v2C7Cp*", h.Modalias)
 	}
 	for _, f := range m.Setup {
-		require(settingPattern.MatchString(f.Name) && strings.TrimSpace(f.Label) != "", "setup: give each setting a name of lowercase letters, digits and _, and a label")
+		require(settingPattern.MatchString(f.Name) && strings.TrimSpace(f.Label) != "", "setup: give each setting a name of letters, digits and _ that starts with a lowercase letter, and a label")
 		require(slices.Contains(settingTypes, f.Type), "setup: %q isn't one of %s", f.Type, strings.Join(settingTypes[1:], ", "))
 		require((f.Type == settingSelect) == (len(f.Options) > 0), "setup: %s needs options, and only a select has them", f.Name)
 	}
