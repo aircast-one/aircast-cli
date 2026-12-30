@@ -124,6 +124,14 @@ func parseManifest(raw []byte) (Manifest, error) {
 	return m, nil
 }
 
+func isNamed(role string) bool { return strings.HasPrefix(role, "@") }
+
+func knownRole(role string) bool {
+	owner, name := splitID(role)
+	named := role == "@"+owner+"/"+name && validOwner(owner) && namePattern.MatchString(name) && len(name) >= 3 && len(name) <= 40
+	return named || slices.Contains(allRoles, role)
+}
+
 func (m Manifest) problems() Problems {
 	var p Problems
 	require := func(ok bool, format string, args ...any) {
@@ -152,11 +160,11 @@ func (m Manifest) problems() Problems {
 		require(slices.Contains(permissions, name), "permissions: %q isn't one of %s", name, strings.Join(permissions, ", "))
 	}
 	for _, name := range m.Provides {
-		require(slices.Contains(allRoles, name), "provides: %q isn't one of %s", name, strings.Join(allRoles, ", "))
-		require(slices.Contains(sandboxedRoles, name) || slices.Contains(m.Permissions, permissionFull), "provides: %q needs the permission %q", name, permissionFull)
+		require(knownRole(name), "provides: %q isn't one of %s, or a role of your own like @jane/sprayer", name, strings.Join(allRoles, ", "))
+		require(isNamed(name) || slices.Contains(sandboxedRoles, name) || slices.Contains(m.Permissions, permissionFull), "provides: %q needs the permission %q", name, permissionFull)
 	}
 	for _, name := range m.Needs {
-		require(slices.Contains(allRoles, name), "needs: %q isn't one of %s", name, strings.Join(allRoles, ", "))
+		require(knownRole(name), "needs: %q isn't one of %s, or a role like @jane/sprayer", name, strings.Join(allRoles, ", "))
 		require(!slices.Contains(m.Provides, name), "needs: leave out %q, because this extension provides it", name)
 	}
 	require(len(m.Needs) == 0 || m.Port != 0 || m.may(permissionDrone, permissionNet), "permissions: add %q, because other extensions are called through Aircast", permissionDrone)

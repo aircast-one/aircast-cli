@@ -47,7 +47,7 @@ A field that isn't listed here is refused.
 | `permissions` | `drone`: call the drone's API. `network`: the internet. `camera`, `serial`, `pins`: that hardware. `full`: root, only from the store |
 | `packages` | Debian packages to install with it |
 | `dependencies` | Other extensions it can't work without: `aircast-cli install @aircast/siyi` adds them |
-| `needs` | Jobs another extension must do, whatever its make: `link`, `gimbal`, `detections`, `video-output`, `recordings`, `player` |
+| `needs` | Jobs another extension must do, whatever its make: `link`, `gimbal`, `detections`, `video-output`, `recordings`, `player`, or a job named like an extension: `@jane/sprayer` |
 | `provides` | The same jobs, when this extension does them |
 | `places` | Where else its page shows: `menu`, `camera`, `flight` |
 | `does`, `worksWith`, `without`, `category`, `guide`, `source` | Texts for the store |
@@ -63,7 +63,7 @@ A `port` includes the `drone` permission and the local network. Without a port a
 | Call | What |
 | --- | --- |
 | `GET /api/v1/vehicle` | Mode, battery, position and speed, once |
-| `GET /api/v1/events?topics=vehicle,cameras` | The same live, as server-sent events. Topics: `vehicle`, `cameras`, `gimbal`, `detections`, `uplink` |
+| `GET /api/v1/events?topics=vehicle,cameras` | The same live, as server-sent events. Topics: `vehicle`, `cameras`, `gimbal`, `detections`, `uplink`, and what an extension publishes: `@jane/sprayer/tank` is `GET /tank/events` of the extension that provides `@jane/sprayer`, `null` while none does |
 | `GET /api/v1/roles` | Which extension does which job: `{"gimbal": "@aircast/siyi"}` |
 | `GET /api/v1/extensions/{id}/gimbal` | Where the gimbal points |
 | `POST /api/v1/extensions/{id}/gimbal/point` | `{"pitch": -90, "yaw": 0}`, degrees, -90 is straight down |
