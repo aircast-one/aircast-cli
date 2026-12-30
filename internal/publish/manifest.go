@@ -44,7 +44,7 @@ var (
 	permissions     = []string{permissionFull, permissionCamera, permissionLogin, "serial", "pins", permissionDrone, permissionNet}
 	settingTypes    = []string{"", "text", "number", "password", settingSelect}
 	sandboxedRoles  = []string{"link", "detections", roleVideo, "gimbal", "recordings", "player"}
-	allRoles        = append(slices.Clone(sandboxedRoles), "mcp", "ground-station", "cloud", roleRemoteAccess, "dropper", "video-export")
+	allRoles        = append(slices.Clone(sandboxedRoles), "mcp", "ground-station", "cloud", roleRemoteAccess, "video-export")
 	places          = []string{"menu", "camera", "flight"}
 )
 

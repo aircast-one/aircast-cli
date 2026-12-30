@@ -64,8 +64,6 @@
   {"name": "tunnel for remote access", "changes": {"provides": ["remote-access"], "permissions": ["full"], "tunnel": {"interface": "vpn0", "port": 41641, "networks": ["100.64.0.0/10"], "identity": {"file": "/var/lib/vpn/node.state", "service": "vpn.service"}}}},
   {"name": "tunnel from the sandbox", "changes": {"tunnel": {"interface": "vpn0", "port": 41641, "networks": ["100.64.0.0/10"], "identity": {"file": "/var/lib/vpn/node.state", "service": "vpn.service"}}}, "problem": "tunnel:"},
   {"name": "tunnel that names a password file", "changes": {"provides": ["remote-access"], "permissions": ["full"], "tunnel": {"interface": "vpn0", "port": 41641, "networks": ["100.64.0.0/10"], "identity": {"file": "/etc/shadow", "service": "vpn.service"}}}, "problem": "tunnel:"},
-  {"name": "payload dropper", "changes": {"provides": ["dropper"], "permissions": ["full"]}},
-  {"name": "payload dropper from the sandbox", "changes": {"provides": ["dropper"]}, "problem": "provides:"},
   {"name": "video export", "changes": {"provides": ["video-export"], "permissions": ["full"]}},
   {"name": "recordings", "changes": {"provides": ["recordings"]}},
   {"name": "video player", "changes": {"provides": ["player"]}},

@@ -85,6 +85,39 @@ An error is `{"error": "why"}`. 403: extensions may not call this. 409: not now,
 
 `live` is false when the flight controller is silent for 5 seconds. Then only `live` and `armed` are there. `altM` is the height above home.
 
+## Be a device of the drone
+
+A winch, a dropper or a sprayer can be a MAVLink device. Any ground station or ArduPilot mission can then command it. It needs the `drone` permission. Get the library with `pip install --target lib --no-deps pymavlink`.
+
+```python
+import os
+import sys
+import time
+
+os.environ["MAVLINK20"] = "1"
+sys.path.insert(0, "lib")
+from pymavlink import mavutil
+
+mav = mavutil.mavlink
+SYSTEM = 1
+WINCH = mav.MAV_COMP_ID_WINCH
+link = mavutil.mavlink_connection("udpout:127.0.0.1:14550", source_system=SYSTEM, source_component=WINCH)
+beat = 0
+while True:
+    if time.monotonic() - beat > 1:
+        beat = time.monotonic()
+        link.mav.heartbeat_send(mav.MAV_TYPE_WINCH, mav.MAV_AUTOPILOT_INVALID, 0, 0, mav.MAV_STATE_ACTIVE)
+    command = link.recv_match(type="COMMAND_LONG", blocking=True, timeout=0.2)
+    if command and (command.target_system, command.target_component) == (SYSTEM, WINCH):
+        known = command.command == mav.MAV_CMD_DO_WINCH
+        if known:
+            print("reel", command.param3, "m")
+        result = mav.MAV_RESULT_ACCEPTED if known else mav.MAV_RESULT_UNSUPPORTED
+        link.mav.command_ack_send(command.command, result, 0, 0, command.get_srcSystem(), command.get_srcComponent())
+```
+
+`SYSTEM` is `systemId` in `GET /api/v1/vehicle`, 1 on most drones. Use the component number MAVLink has for the device, or one from 25 to 99. The drone sends a command only to the device it is addressed to. `run` has no ground station to send commands with, so try those on a drone.
+
 ## Tell the pilot
 
 A short message shows on every connected ground station, and most of them read a warning aloud. Send it over MAVLink, up to 50 characters:
