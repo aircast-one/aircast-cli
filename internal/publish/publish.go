@@ -2,6 +2,7 @@ package publish
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -125,6 +126,7 @@ func (s Store) call(ctx context.Context, method, address string, body, answer an
 func refusal(res *http.Response) error {
 	var why struct {
 		Message  string   `json:"message"`
+		Error    string   `json:"error"`
 		Problems Problems `json:"problems"`
 	}
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
@@ -136,8 +138,8 @@ func refusal(res *http.Response) error {
 		return ErrNoStore
 	case len(why.Problems) > 0:
 		return why.Problems
-	case why.Message != "":
-		return errors.New(why.Message)
+	case why.Message != "" || why.Error != "":
+		return errors.New(cmp.Or(why.Message, why.Error))
 	}
 	return fmt.Errorf("the server answered %s", res.Status)
 }

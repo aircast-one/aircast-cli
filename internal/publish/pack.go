@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,6 +24,7 @@ type Package struct {
 	Manifest Manifest
 	Files    []string
 	Zip      []byte
+	files    []*zip.File
 }
 
 func Open(source string) (Package, error) {
@@ -38,11 +40,36 @@ func Open(source string) (Package, error) {
 	if err != nil {
 		return Package{}, fmt.Errorf("%s isn't a zip file", source)
 	}
-	manifest, files, err := inspect(archive)
+	files := slices.DeleteFunc(slices.Clone(archive.File), func(f *zip.File) bool { return f.FileInfo().IsDir() })
+	names := make([]string, len(files))
+	for n, f := range files {
+		names[n] = f.Name
+	}
+	manifest, err := manifestIn(files)
 	if err != nil {
 		return Package{}, err
 	}
-	return Package{Manifest: manifest, Files: files, Zip: raw}, nil
+	return Package{Manifest: manifest, Files: names, Zip: raw, files: files}, nil
+}
+
+func manifestIn(files []*zip.File) (Manifest, error) {
+	n := slices.IndexFunc(files, func(f *zip.File) bool { return f.Name == manifestFile })
+	if n < 0 {
+		n = slices.IndexFunc(files, func(f *zip.File) bool { return path.Base(f.Name) == manifestFile && strings.Count(f.Name, "/") == 1 })
+	}
+	if n < 0 {
+		return Manifest{}, fmt.Errorf("there is no %s in it", manifestFile)
+	}
+	in, err := files[n].Open()
+	if err != nil {
+		return Manifest{}, err
+	}
+	defer func() { _ = in.Close() }()
+	text, err := io.ReadAll(io.LimitReader(in, wholeBytes))
+	if err != nil {
+		return Manifest{}, err
+	}
+	return parseManifest(text)
 }
 
 func ReadManifest(folder string) (Manifest, error) {
@@ -56,8 +83,8 @@ func ReadManifest(folder string) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, err
 	}
-	if p := m.problems(); len(p) > 0 {
-		return Manifest{}, p
+	if len(m.Run) == 0 {
+		return Manifest{}, fmt.Errorf("%s: say in run what to start, like [\"python3\", \"main.py\"]", manifestFile)
 	}
 	return m, nil
 }

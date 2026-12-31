@@ -23,6 +23,8 @@ const helloManifest = `{"id": "@jane/hello-drone", "version": "0.1.0", "name": "
 type fakeStore struct {
 	*httptest.Server
 	uploaded []byte
+	checked  []byte
+	refuses  string
 	tokens   []map[string]any
 	signIns  int
 	breaks   int
@@ -40,6 +42,18 @@ func newFakeStore(t *testing.T) *fakeStore {
 	mux.HandleFunc("POST /v1/oauth2/cli/token", func(w http.ResponseWriter, _ *http.Request) {
 		s.signIns++
 		reply(w, map[string]any{"access_token": "good"})
+	})
+	mux.HandleFunc("POST /v1/extensions/check", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Error("a check needs no account")
+		}
+		s.checked, _ = io.ReadAll(r.Body)
+		if s.refuses != "" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = io.WriteString(w, s.refuses)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /v1/extensions/uploads", func(w http.ResponseWriter, r *http.Request) {
 		id, secret, _ := r.BasicAuth()
@@ -235,13 +249,26 @@ func TestPublishSendsAgainWhenTheUploadBreaksOff(t *testing.T) {
 	}
 }
 
-func TestCheckSendsNothing(t *testing.T) {
+func TestCheckAsksTheStoreAndPublishesNothing(t *testing.T) {
 	store := newFakeStore(t)
 	if err := check(t.Context(), io.Discard, helloFolder(t), store.URL); err != nil {
 		t.Fatal(err)
 	}
-	if store.signIns != 0 || store.uploaded != nil {
-		t.Error("a check contacted the store")
+	if store.signIns != 0 || store.uploaded != nil || store.checked == nil {
+		t.Errorf("signed in %d times, uploaded %d bytes, checked %d", store.signIns, len(store.uploaded), len(store.checked))
+	}
+	store.refuses = `{"error":"fix","problems":["version: use three numbers"]}`
+	const want = "there is something to fix:\n  - version: use three numbers"
+	if err := check(t.Context(), io.Discard, helloFolder(t), store.URL); err == nil || err.Error() != want {
+		t.Errorf("said %v", err)
+	}
+	err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokensWith(t, store.URL, "good"))
+	if err == nil || err.Error() != want || store.uploaded != nil {
+		t.Errorf("said %v and uploaded %d bytes", err, len(store.uploaded))
+	}
+	store.refuses = `{"error":"Too many checks."}`
+	if err = check(t.Context(), io.Discard, helloFolder(t), store.URL); err == nil || err.Error() != "Too many checks." {
+		t.Errorf("said %v", err)
 	}
 }
 

@@ -11,7 +11,7 @@ import (
 	"github.com/aircast-one/aircast-cli/internal/publish"
 )
 
-const checkUsage = `Look for everything the store would refuse. It sends nothing.
+const checkUsage = `Ask the store for everything it would refuse. It publishes nothing and needs no account.
 
 usage: aircast-cli check [--api address] [folder or zip]
 
@@ -36,7 +36,7 @@ func check(ctx context.Context, out io.Writer, source, apiURL string) error {
 		return err
 	}
 	list(out, p)
-	if err = publish.NewStore(apiURL, "").CheckDependencies(ctx, p.Manifest); err != nil {
+	if err = publish.NewStore(apiURL, "").Check(ctx, p); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(out, "\n✓ Ready to publish\n")
