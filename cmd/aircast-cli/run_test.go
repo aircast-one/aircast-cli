@@ -77,7 +77,7 @@ func TestRunSaysWhyTheProgramStopped(t *testing.T) {
 	if err := os.WriteFile("extension.json", []byte(`{"id": "hello"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := simulate(t.Context(), io.Discard, "."); err == nil || !strings.Contains(err.Error(), "id: write it as") {
+	if err := simulate(t.Context(), io.Discard, "."); err == nil || !strings.Contains(err.Error(), "say in run what to start") {
 		t.Errorf("got %v", err)
 	}
 }

@@ -128,7 +128,7 @@ aircast-cli run
 | `aircast-cli run aircast.local` | Installs it on your drone, and prints its log if it crashes |
 | `aircast-cli logs aircast.local` | Shows what it printed on the drone |
 | `aircast-cli install @aircast/siyi` | Adds another extension yours can't work without |
-| `aircast-cli check` | Lists everything the store would refuse, and sends nothing |
+| `aircast-cli check` | Asks the store for everything it would refuse, and publishes nothing |
 | `aircast-cli publish` | Puts it in the Aircast store |
 | `aircast-cli token github` | Makes a token to publish from GitHub Actions |
 
@@ -186,10 +186,13 @@ aircast-cli token github
 It shows a token once. Save it as a secret named `AIRCAST_TOKEN` in your repository, and publish every release:
 
 ```yaml
-- run: go run github.com/aircast-one/aircast-cli/cmd/aircast-cli@latest publish my-extension.zip
-  env:
-    AIRCAST_TOKEN: ${{ secrets.AIRCAST_TOKEN }}
+- uses: aircast-one/aircast-cli@master
+  with:
+    package: my-extension.zip
+    token: ${{ secrets.AIRCAST_TOKEN }}
 ```
+
+Without a token it only checks, which is what you want on a pull request. `package` is a zip or a folder, and `api` picks another store. When a tag starts the workflow, the tag has to be `v` and the version in `extension.json`.
 
 The token can only publish your extensions. `aircast-cli token` lists yours, and `aircast-cli token -revoke github` stops one at once.
 

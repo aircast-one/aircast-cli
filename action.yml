@@ -1,0 +1,37 @@
+name: Aircast extension
+description: Checks an Aircast extension the way the store does. With a token it also publishes it.
+
+inputs:
+  package:
+    description: The extension's folder or zip
+    default: dist
+  token:
+    description: Publishes with this token from aircast-cli token. Without it, the package is only checked
+    default: ''
+  api:
+    description: The store's address
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+    - shell: bash
+      env:
+        PACKAGE: ${{ inputs.package }}
+        AIRCAST_TOKEN: ${{ inputs.token }}
+        AIRCAST_API_URL: ${{ inputs.api || 'https://api.aircast.one' }}
+        CLI: ${{ runner.temp }}/aircast-cli
+      run: |
+        (cd "$GITHUB_ACTION_PATH" && GOWORK=off CGO_ENABLED=0 go build -o "$CLI" ./cmd/aircast-cli)
+        checked="$("$CLI" check "$PACKAGE")"
+        echo "$checked"
+        [ -n "$AIRCAST_TOKEN" ] || exit 0
+        if [ "$GITHUB_REF_TYPE" = tag ] && [ "$(head -n 1 <<<"$checked" | cut -d ' ' -f 2)" != "${GITHUB_REF_NAME#v}," ]; then
+          echo "::error::The tag $GITHUB_REF_NAME isn't the version in extension.json"
+          exit 1
+        fi
+        "$CLI" publish "$PACKAGE"

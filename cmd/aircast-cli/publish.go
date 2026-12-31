@@ -43,6 +43,9 @@ func publishFrom(ctx context.Context, out io.Writer, source, apiURL string, toke
 		return err
 	}
 	list(out, p)
+	if err = publish.NewStore(apiURL, "").Check(ctx, p); err != nil {
+		return err
+	}
 	send := func(s publish.Store) error { return s.Send(ctx, p.Zip) }
 	if token := os.Getenv(tokenVariable); token != "" {
 		if err = send(publish.NewStore(apiURL, token)); errors.Is(err, publish.ErrSignedOut) {
