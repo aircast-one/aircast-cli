@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/aircast-one/aircast-cli/internal/auth"
 )
@@ -107,7 +106,7 @@ func tokensWith(t *testing.T, apiURL, token string) *auth.TokenStore {
 		t.Fatal(err)
 	}
 	if token != "" {
-		if err = tokens.SaveToken(&auth.StoredToken{AccessToken: token, ExpiresAt: time.Now().Add(time.Hour), APIURL: apiURL}); err != nil {
+		if err = tokens.SaveToken(apiURL, token); err != nil {
 			t.Fatal(err)
 		}
 	}

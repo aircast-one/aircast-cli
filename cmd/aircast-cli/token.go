@@ -50,7 +50,8 @@ func manageTokens(ctx context.Context, out io.Writer, name string, revoke bool, 
 	if revoke && name == "" {
 		return errors.New("say which token to revoke")
 	}
-	return signedIn(ctx, apiURL, tokens, func(s publish.Store) error {
+	return signedIn(ctx, apiURL, tokens, func(token string) error {
+		s := publish.NewStore(apiURL, token)
 		switch {
 		case revoke:
 			if err := s.RevokeToken(ctx, name); err != nil {

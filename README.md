@@ -61,7 +61,7 @@ Code expires in 15 minutes.
 Waiting for authorization...
 ```
 
-Open the URL, approve, and you're done! The token is saved to `~/.aircast/token.json` for future use.
+Open the URL, approve, and you're done! You stay signed in until you haven't used aircast-cli for 90 days, and sign in again at least once a year.
 
 ### Subsequent Runs
 
@@ -94,21 +94,25 @@ aircast-cli \
 - `--api <url>` - API base URL (default: https://api.aircast.one)
 - `--tcp <address>` - TCP listen address (default: 127.0.0.1:5169)
 - `--udp <address>` - UDP listen address (optional)
-- `--login` - Force re-authentication (clear stored token)
-- `--logout` - Clear stored authentication token
+- `--login` - Sign out, then sign in again
+- `--logout` - Sign this computer out
+- `--logout-everywhere` - Sign aircast-cli out on all your computers
 - `--log-level <level>` - Log level: trace, debug, info, warn, error (default: info)
 - `--version` - Show version information
 
 ### Managing Authentication
 
 ```bash
-# Force re-authentication
+# Sign in again
 aircast-cli --device YOUR_DEVICE_ID --login
 
-# Logout (clear token)
+# Sign this computer out
 aircast-cli --logout
 
-# Token location
+# Lost a computer? Sign aircast-cli out on all of them
+aircast-cli --logout-everywhere
+
+# Where the sign-ins are, one for each server
 ~/.aircast/token.json
 ```
 

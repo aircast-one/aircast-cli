@@ -2,10 +2,11 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
+	"strings"
 )
 
 // TokenStore handles persistent storage of authentication tokens
@@ -13,14 +14,8 @@ type TokenStore struct {
 	configDir string
 }
 
-// StoredToken represents a persisted authentication token
-type StoredToken struct {
-	AccessToken  string    `json:"access_token"`
-	RefreshToken string    `json:"refresh_token,omitempty"`
-	TokenType    string    `json:"token_type"`
-	ExpiresAt    time.Time `json:"expires_at"`
-	Scope        string    `json:"scope,omitempty"`
-	APIURL       string    `json:"api_url"`
+type savedLogins struct {
+	Logins map[string]string `json:"logins"`
 }
 
 // NewTokenStore creates a new token store
@@ -49,59 +44,64 @@ func (ts *TokenStore) GetTokenPath() string {
 }
 
 // SaveToken saves a token to disk
-func (ts *TokenStore) SaveToken(token *StoredToken) error {
-	tokenPath := ts.GetTokenPath()
-
-	data, err := json.MarshalIndent(token, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal token: %w", err)
-	}
-
-	// Write with restrictive permissions (only user can read/write)
-	if err := os.WriteFile(tokenPath, data, 0600); err != nil {
-		return fmt.Errorf("failed to write token file: %w", err)
-	}
-
-	return nil
+func (ts *TokenStore) SaveToken(apiURL, token string) error {
+	logins, _ := ts.logins()
+	logins[server(apiURL)] = token
+	return ts.write(logins)
 }
 
 // LoadToken loads a token from disk
-func (ts *TokenStore) LoadToken() (*StoredToken, error) {
-	tokenPath := ts.GetTokenPath()
-
-	data, err := os.ReadFile(tokenPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil // No token found, not an error
-		}
-		return nil, fmt.Errorf("failed to read token file: %w", err)
-	}
-
-	var token StoredToken
-	if err := json.Unmarshal(data, &token); err != nil {
-		return nil, fmt.Errorf("failed to parse token file: %w", err)
-	}
-
-	return &token, nil
+func (ts *TokenStore) LoadToken(apiURL string) (string, error) {
+	logins, err := ts.logins()
+	return logins[server(apiURL)], err
 }
 
 // DeleteToken deletes the stored token
-func (ts *TokenStore) DeleteToken() error {
-	tokenPath := ts.GetTokenPath()
-
-	if err := os.Remove(tokenPath); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("failed to delete token file: %w", err)
+func (ts *TokenStore) DeleteToken(apiURL string) error {
+	logins, err := ts.logins()
+	if err != nil {
+		return err
 	}
-
-	return nil
+	delete(logins, server(apiURL))
+	return ts.write(logins)
 }
 
-// IsTokenValid checks if a token is still valid
-func (ts *TokenStore) IsTokenValid(token *StoredToken) bool {
-	if token == nil {
-		return false
-	}
+func server(apiURL string) string { return strings.TrimRight(apiURL, "/") }
 
-	// Check if token has expired (with 5 minute buffer)
-	return time.Now().Before(token.ExpiresAt.Add(-5 * time.Minute))
+func (ts *TokenStore) logins() (map[string]string, error) {
+	data, err := os.ReadFile(ts.GetTokenPath())
+	if os.IsNotExist(err) {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return map[string]string{}, fmt.Errorf("failed to read token file: %w", err)
+	}
+	var saved savedLogins
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return map[string]string{}, fmt.Errorf("failed to parse token file: %w", err)
+	}
+	if saved.Logins == nil {
+		return map[string]string{}, nil
+	}
+	return saved.Logins, nil
+}
+
+func (ts *TokenStore) write(logins map[string]string) error {
+	data, err := json.MarshalIndent(savedLogins{Logins: logins}, "", "  ")
+	if err != nil {
+		return fmt.Errorf("failed to marshal token: %w", err)
+	}
+	file, err := os.CreateTemp(ts.configDir, "token-*.json")
+	if err != nil {
+		return fmt.Errorf("failed to write token file: %w", err)
+	}
+	defer func() { _ = os.Remove(file.Name()) }()
+	_, err = file.Write(data)
+	if err = errors.Join(err, file.Close()); err != nil {
+		return fmt.Errorf("failed to write token file: %w", err)
+	}
+	if err := os.Rename(file.Name(), ts.GetTokenPath()); err != nil {
+		return fmt.Errorf("failed to write token file: %w", err)
+	}
+	return nil
 }

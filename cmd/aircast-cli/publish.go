@@ -10,7 +10,6 @@ import (
 
 	"github.com/aircast-one/aircast-cli/internal/auth"
 	"github.com/aircast-one/aircast-cli/internal/publish"
-	log "github.com/sirupsen/logrus"
 )
 
 const publishUsage = `Put an extension in the Aircast store. Everyone can install it at once.
@@ -52,29 +51,11 @@ func publishFrom(ctx context.Context, out io.Writer, source, apiURL string, toke
 			err = errTokenRefused
 		}
 	} else {
-		err = signedIn(ctx, apiURL, tokens, send)
+		err = signedIn(ctx, apiURL, tokens, func(token string) error { return send(publish.NewStore(apiURL, token)) })
 	}
 	if err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(out, "\n✓ %s %s is in the Aircast store. Drones can install it in a few minutes.\n", p.Manifest.ID, p.Manifest.Version)
 	return nil
-}
-
-func signedIn(ctx context.Context, apiURL string, tokens *auth.TokenStore, do func(publish.Store) error) error {
-	try := func() error {
-		token, err := signIn(ctx, tokens, apiURL, log.WithField("app", "aircast-cli"))
-		if err != nil {
-			return err
-		}
-		return do(publish.NewStore(apiURL, token))
-	}
-	err := try()
-	if !errors.Is(err, publish.ErrSignedOut) {
-		return err
-	}
-	if err = tokens.DeleteToken(); err != nil {
-		return err
-	}
-	return try()
 }

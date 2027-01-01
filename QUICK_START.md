@@ -21,7 +21,7 @@ That's it! You'll be prompted to authenticate once. After that, just run the sam
 
 1. **First time**: Opens browser for OAuth2 login, saves token to `~/.aircast/token.json`
 2. **Subsequent runs**: Uses saved token automatically
-3. **Token expires**: Prompts to re-authenticate
+3. **Not used for 90 days**: Asks you to sign in again
 
 ## Connect Ground Station
 
@@ -82,4 +82,5 @@ mavproxy.py --master=tcp:127.0.0.1:5169
 - Token stored at `~/.aircast/token.json` with 0600 permissions (user read/write only)
 - Uses OAuth2 Device Code Flow (RFC 8628)
 - No passwords or API keys in CLI
-- Tokens expire after 24 hours
+- A sign-in ends after 90 days without use, and after a year in any case
+- `--logout` cancels it on the server, `--logout-everywhere` does so for all your computers
