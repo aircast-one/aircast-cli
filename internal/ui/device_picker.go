@@ -74,7 +74,7 @@ func (m devicePickerModel) View() string {
 
 	var s strings.Builder
 	s.WriteString("\n")
-	s.WriteString(titleStyle.Render("Select a Device"))
+	s.WriteString(titleStyle.Render("Which drone?"))
 	s.WriteString("\n\n")
 
 	for i, device := range m.devices {
@@ -103,12 +103,11 @@ func (m devicePickerModel) View() string {
 // PickDevice presents an interactive menu to select a device
 func PickDevice(devices []api.Device) (*api.Device, error) {
 	if len(devices) == 0 {
-		return nil, fmt.Errorf("no devices found in your account")
+		return nil, fmt.Errorf("you have no drones yet")
 	}
 
 	// If only one device, auto-select it
 	if len(devices) == 1 {
-		fmt.Printf("Found 1 device: %s\n", devices[0].Name)
 		return &devices[0], nil
 	}
 
@@ -123,48 +122,19 @@ func PickDevice(devices []api.Device) (*api.Device, error) {
 	p := tea.NewProgram(m)
 	finalModel, err := p.Run()
 	if err != nil {
-		// Fallback to old style if bubbletea fails
-		return fallbackPicker(devices)
+		names := make([]string, 0, len(devices))
+		for _, d := range devices {
+			names = append(names, d.Name)
+		}
+		return nil, fmt.Errorf("say which drone: aircast-cli connect name. Yours: %s", strings.Join(names, ", "))
 	}
 
 	result := finalModel.(devicePickerModel)
 	if !result.done || result.selected < 0 {
-		return nil, fmt.Errorf("no device selected")
+		return nil, fmt.Errorf("no drone chosen")
 	}
 
 	selectedDevice := &devices[result.selected]
-	fmt.Printf("\n✓ Selected: %s\n\n", selectedDevice.Name)
-
-	return selectedDevice, nil
-}
-
-// fallbackPicker is the old number-based picker as fallback
-func fallbackPicker(devices []api.Device) (*api.Device, error) {
-	fmt.Println("\n╔═══════════════════════════════════════════════════════════════╗")
-	fmt.Println("║                    Select a Device                            ║")
-	fmt.Println("╚═══════════════════════════════════════════════════════════════╝")
-	fmt.Println()
-
-	for i, device := range devices {
-		fmt.Printf("[%d] %s\n", i+1, formatDevice(device))
-	}
-
-	fmt.Println()
-
-	var selection int
-	for {
-		fmt.Printf("Select device (1-%d): ", len(devices))
-		_, err := fmt.Scanln(&selection)
-		if err != nil || selection < 1 || selection > len(devices) {
-			fmt.Println("Invalid selection. Please try again.")
-			continue
-		}
-		break
-	}
-
-	selectedDevice := &devices[selection-1]
-	fmt.Printf("\n✓ Selected: %s\n\n", selectedDevice.Name)
-
 	return selectedDevice, nil
 }
 

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,8 +12,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/aircast-one/aircast-cli/internal/auth"
 )
 
 type fakeAccount struct {
@@ -41,7 +40,7 @@ func newFakeAccount(t *testing.T, name string) *fakeAccount {
 		}
 	}
 	mux.HandleFunc("POST /v1/oauth2/cli/code", func(w http.ResponseWriter, _ *http.Request) {
-		reply(w, map[string]any{"device_code": "d", "user_code": "ABC", "expires_in": 60, "interval": 1})
+		reply(w, map[string]any{"device_code": "d", "user_code": "ABC", "verification_uri_complete": a.URL + "/activate?user_code=ABC", "expires_in": 60, "interval": 1})
 	})
 	mux.HandleFunc("POST /v1/oauth2/cli/token", func(w http.ResponseWriter, _ *http.Request) {
 		a.signIns++
@@ -63,9 +62,10 @@ func newFakeAccount(t *testing.T, name string) *fakeAccount {
 	return a
 }
 
-func use(t *testing.T, a *fakeAccount, tokens *auth.TokenStore, wantSignIns int) {
+func use(t *testing.T, a *fakeAccount, as account, wantSignIns int) {
 	t.Helper()
-	if _, devices, err := findDevices(t.Context(), a.URL, tokens); err != nil || len(devices) != 1 {
+	as.server = a.URL
+	if _, devices, err := as.drones(t.Context()); err != nil || len(devices) != 1 {
 		t.Fatalf("found %v, %v", devices, err)
 	}
 	if a.signIns != wantSignIns {
@@ -74,19 +74,20 @@ func use(t *testing.T, a *fakeAccount, tokens *auth.TokenStore, wantSignIns int)
 }
 
 func TestASignInStillWorksWeeksLater(t *testing.T) {
-	account := newFakeAccount(t, "prod")
-	tokens := tokensWith(t, account.URL, "")
-	use(t, account, tokens, 1)
+	server := newFakeAccount(t, "prod")
+	me := signedInto(t, server.URL, "")
+	use(t, server, me, 1)
 	weeksAgo := time.Now().Add(-60 * 24 * time.Hour)
-	if err := os.Chtimes(tokens.GetTokenPath(), weeksAgo, weeksAgo); err != nil {
+	if err := os.Chtimes(me.tokens.GetTokenPath(), weeksAgo, weeksAgo); err != nil {
 		t.Fatal(err)
 	}
-	later, err := auth.NewTokenStore()
+	later, err := accountAt(server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	use(t, account, later, 1)
-	saved, err := os.ReadFile(tokens.GetTokenPath())
+	later.browse = me.browse
+	use(t, server, later, 1)
+	saved, err := os.ReadFile(me.tokens.GetTokenPath())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,20 +98,20 @@ func TestASignInStillWorksWeeksLater(t *testing.T) {
 
 func TestTwoServersStaySignedInSideBySide(t *testing.T) {
 	prod, dev := newFakeAccount(t, "prod"), newFakeAccount(t, "dev")
-	tokens := tokensWith(t, prod.URL, "")
-	use(t, prod, tokens, 1)
-	use(t, dev, tokens, 1)
-	use(t, prod, tokens, 1)
-	use(t, dev, tokens, 1)
+	me := signedInto(t, prod.URL, "")
+	use(t, prod, me, 1)
+	use(t, dev, me, 1)
+	use(t, prod, me, 1)
+	use(t, dev, me, 1)
 
 	dev.valid = nil
-	use(t, dev, tokens, 2)
-	use(t, dev, tokens, 2)
-	use(t, prod, tokens, 1)
+	use(t, dev, me, 2)
+	use(t, dev, me, 2)
+	use(t, prod, me, 1)
 }
 
 func TestTheSavedSignInIsOnlyReadableByItsOwner(t *testing.T) {
-	tokens := tokensWith(t, "", "")
+	tokens := signedInto(t, "", "").tokens
 	if err := os.WriteFile(tokens.GetTokenPath(), []byte("broken"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -130,40 +131,69 @@ func TestTheSavedSignInIsOnlyReadableByItsOwner(t *testing.T) {
 }
 
 func TestSigningOutCancelsTheSignInOnTheServer(t *testing.T) {
-	account, other := newFakeAccount(t, "prod"), newFakeAccount(t, "dev")
-	tokens := tokensWith(t, account.URL, "")
-	use(t, account, tokens, 1)
-	use(t, other, tokens, 1)
-	account.valid = append(account.valid, "laptop")
+	server, other := newFakeAccount(t, "prod"), newFakeAccount(t, "dev")
+	me := signedInto(t, server.URL, "")
+	use(t, server, me, 1)
+	use(t, other, me, 1)
+	server.valid = append(server.valid, "laptop")
 
-	if err := signOut(t.Context(), io.Discard, account.URL, tokens); err != nil {
+	if err := me.signOut(t.Context(), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(account.valid, []string{"laptop"}) {
-		t.Errorf("still valid: %v", account.valid)
+	if !slices.Equal(server.valid, []string{"laptop"}) {
+		t.Errorf("still valid: %v", server.valid)
 	}
-	use(t, other, tokens, 1)
-	use(t, account, tokens, 2)
+	use(t, other, me, 1)
+	use(t, server, me, 2)
 
-	if err := signOutEverywhere(t.Context(), io.Discard, account.URL, tokens); err != nil || len(account.valid) != 0 {
-		t.Errorf("still valid: %v, %v", account.valid, err)
+	if err := me.signOutEverywhere(t.Context(), io.Discard); err != nil || len(server.valid) != 0 {
+		t.Errorf("still valid: %v, %v", server.valid, err)
 	}
 	var out bytes.Buffer
-	if err := signOut(t.Context(), &out, account.URL, tokens); err != nil || !strings.Contains(out.String(), "not signed in") {
+	if err := me.signOut(t.Context(), &out); err != nil || !strings.Contains(out.String(), "not signed in") {
 		t.Errorf("said %q, %v", out.String(), err)
 	}
 }
 
 func TestSigningOutSaysWhenTheServerDidNotHearIt(t *testing.T) {
-	account := newFakeAccount(t, "prod")
-	tokens := tokensWith(t, account.URL, "")
-	use(t, account, tokens, 1)
-	account.broken = true
-	err := signOut(t.Context(), io.Discard, account.URL, tokens)
-	if err == nil || !strings.Contains(err.Error(), "--logout-everywhere") {
+	server := newFakeAccount(t, "prod")
+	me := signedInto(t, server.URL, "")
+	use(t, server, me, 1)
+	server.broken = true
+	err := me.signOut(t.Context(), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "logout --everywhere") {
 		t.Errorf("said %v", err)
 	}
-	if token, _ := tokens.LoadToken(account.URL); token != "" {
+	if token, _ := me.tokens.LoadToken(server.URL); token != "" {
 		t.Error("this computer still has the sign-in")
 	}
+}
+
+func TestSigningInOpensTheBrowserAtTheLinkWithTheCode(t *testing.T) {
+	server := newFakeAccount(t, "prod")
+	me := signedInto(t, server.URL, "")
+	var opened []string
+	me.browse = func(link string) error {
+		opened = append(opened, link)
+		return nil
+	}
+	var out bytes.Buffer
+	for range 2 {
+		if err := me.login(t.Context(), &out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(opened, []string{server.URL + "/activate?user_code=ABC"}) {
+		t.Errorf("opened %q", opened)
+	}
+	if !strings.Contains(out.String(), "Signed in to "+server.URL) {
+		t.Errorf("said %q", out.String())
+	}
+}
+
+func TestSigningInWorksWithoutABrowser(t *testing.T) {
+	server := newFakeAccount(t, "prod")
+	me := signedInto(t, server.URL, "")
+	me.browse = func(string) error { return errors.New("no screen") }
+	use(t, server, me, 1)
 }

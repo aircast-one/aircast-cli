@@ -29,22 +29,32 @@ func (c command) start(args []string) int {
 		_, _ = fmt.Fprint(flags.Output(), c.usage)
 		flags.PrintDefaults()
 	}
-	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
+	words, err := parse(flags, args)
+	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	} else if err != nil {
 		return 2
 	}
-	if flags.NArg() < c.atLeast || flags.NArg() > c.atMost {
+	if len(words) < c.atLeast || len(words) > c.atMost {
 		flags.Usage()
 		return 2
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if err := c.run(ctx, flags.Args()); err != nil {
+	if err := c.run(ctx, words); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "%s: %s\n", c.failed, err)
 		return 1
 	}
 	return 0
+}
+
+func parse(flags *flag.FlagSet, args []string) ([]string, error) {
+	if err := flags.Parse(args); err != nil || flags.NArg() == 0 {
+		return nil, err
+	}
+	word, rest := flags.Arg(0), flags.Args()[1:]
+	words, err := parse(flags, rest)
+	return append([]string{word}, words...), err
 }
 
 func serverFlag(flags *flag.FlagSet) *string {

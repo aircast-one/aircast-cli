@@ -2,7 +2,7 @@
 
 aircast-cli is a Go CLI that bridges traditional MAVLink ground control software
 (QGroundControl, Mission Planner, MAVProxy) to the Aircast WebSocket MAVLink proxy
-over TCP/UDP. The entry point is `cmd/cli/main.go`; supporting packages live under
+over TCP/UDP. The entry point is `cmd/aircast-cli/main.go`; supporting packages live under
 `internal/` (`api`, `auth`, `cli`, `ui`).
 
 This is a standalone Go module inside the `aircast` monorepo tree — it has its own
@@ -23,9 +23,9 @@ by hand (`GOWORK=off go build ./...`).
 
 ```bash
 just build          # build ./aircast-cli for the host platform
-just run            # go run with LOG_LEVEL=info
-just debug          # go run with LOG_LEVEL=debug
-just trace          # go run with LOG_LEVEL=trace
+just run            # connect, with LOG_LEVEL=info
+just debug          # connect, with LOG_LEVEL=debug
+just trace          # connect, with LOG_LEVEL=trace
 just build-target pi   # cross-build: linux|pi|darwin|windows|all
 ```
 

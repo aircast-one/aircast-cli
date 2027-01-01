@@ -18,7 +18,7 @@ This file, `CLAUDE.md`, and everything that starts with a dot stay out of the pu
 5. `aircast-cli run aircast.local` installs it on a real drone, waits, and prints the log if it crashes. Ask the drone's owner first: it may be about to fly. The drone must be disarmed.
 6. `aircast-cli logs aircast.local` shows what it printed there.
 
-Don't run `aircast-cli publish` unless the user asks for it. It puts the extension in the public store at once. `aircast-cli token github` makes a token for publishing from GitHub Actions: leave that to the user too.
+Don't run `aircast-cli publish` unless the user asks for it. It puts the extension in the public store at once. `aircast-cli token github` makes a token for publishing from GitHub Actions: leave that to the user too, like `aircast-cli login` and `aircast-cli logout`. `aircast-cli connect` links a ground station to a drone for flying, and no extension needs it.
 
 The simulated drone has flight data, live events, messages to the pilot and this extension's own API. It refuses a page the drone can't draw, and says why. It has no video, other MAVLink, parameters or gimbal: those need a real drone. It flies a 3-minute loop: 10 seconds on the ground, circles at 40 m, lands. The battery goes from 100 to 40%.
 
