@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	log "github.com/sirupsen/logrus"
 )
 
 // AuthError represents an authentication error (401)
@@ -111,7 +113,7 @@ func (c *Client) GetDevices(ctx context.Context) ([]Device, error) {
 	statusURL := fmt.Sprintf("%s/v1/user/devices/status", c.baseURL)
 	statusReq, err := http.NewRequestWithContext(ctx, "GET", statusURL, nil)
 	if err != nil {
-		fmt.Printf("Debug: Failed to create status request: %v\n", err)
+		log.Debugf("Failed to create status request: %v", err)
 		return devices, nil // Return devices without status if status fetch fails
 	}
 
@@ -123,40 +125,68 @@ func (c *Client) GetDevices(ctx context.Context) ([]Device, error) {
 
 	statusResp, err := c.httpClient.Do(statusReq)
 	if err != nil {
-		fmt.Printf("Debug: Failed to fetch status: %v\n", err)
+		log.Debugf("Failed to fetch status: %v", err)
 		return devices, nil // Return devices without status
 	}
 	defer statusResp.Body.Close()
 
-	fmt.Printf("Debug: Status response code: %d\n", statusResp.StatusCode)
+	log.Debugf("Status response code: %d", statusResp.StatusCode)
 
 	if statusResp.StatusCode == http.StatusOK {
 		body, _ := io.ReadAll(statusResp.Body)
-		fmt.Printf("Debug: Status response body: %s\n", string(body))
+		log.Debugf("Status response body: %s", string(body))
 
 		var statusResponse DeviceStatusResponse
 		if err := json.Unmarshal(body, &statusResponse); err == nil {
-			fmt.Printf("Debug: Parsed %d statuses (total: %d, online: %d)\n",
+			log.Debugf("Parsed %d statuses (total: %d, online: %d)",
 				len(statusResponse.Devices), statusResponse.Summary.Total, statusResponse.Summary.Online)
 
 			// Create a map for quick lookup
 			statusMap := make(map[string]bool)
 			for _, s := range statusResponse.Devices {
-				fmt.Printf("Debug: Device %s is online: %v\n", s.DeviceID, s.IsOnline)
+				log.Debugf("Device %s is online: %v", s.DeviceID, s.IsOnline)
 				statusMap[s.DeviceID] = s.IsOnline
 			}
 
 			// Update devices with status
 			for i := range devices {
 				if online, ok := statusMap[devices[i].ID]; ok {
-					fmt.Printf("Debug: Setting device %s online status to: %v\n", devices[i].ID, online)
+					log.Debugf("Setting device %s online status to: %v", devices[i].ID, online)
 					devices[i].IsOnline = online
 				}
 			}
 		} else {
-			fmt.Printf("Debug: Failed to parse status: %v\n", err)
+			log.Debugf("Failed to parse status: %v", err)
 		}
 	}
 
 	return devices, nil
+}
+
+func (c *Client) SignOut(ctx context.Context) error {
+	return c.revoke(ctx, "/v1/oauth2/user/sessions")
+}
+
+func (c *Client) SignOutEverywhere(ctx context.Context) error {
+	return c.revoke(ctx, "/v1/oauth2/cli/sessions")
+}
+
+func (c *Client) revoke(ctx context.Context, path string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.baseURL+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return &AuthError{StatusCode: resp.StatusCode, Message: "signed out"}
+	}
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("the server answered %s", resp.Status)
+	}
+	return nil
 }

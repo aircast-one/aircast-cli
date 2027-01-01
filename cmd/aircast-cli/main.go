@@ -63,8 +63,9 @@ func main() {
 		apiURL      = flag.String("api", getEnv("AIRCAST_API_URL", defaultAPI), "API base URL")
 		tcpListen   = flag.String("tcp", getEnv("AIRCAST_TCP_LISTEN", "127.0.0.1:5169"), "TCP listen address for MAVLink clients")
 		udpListen   = flag.String("udp", getEnv("AIRCAST_UDP_LISTEN", ""), "UDP listen address for MAVLink clients (optional)")
-		doLogin     = flag.Bool("login", false, "Force re-authentication (clear stored token)")
-		doLogout    = flag.Bool("logout", false, "Clear stored authentication token")
+		doLogin     = flag.Bool("login", false, "Sign out, then sign in again")
+		doLogout    = flag.Bool("logout", false, "Sign this computer out")
+		logoutAll   = flag.Bool("logout-everywhere", false, "Sign aircast-cli out on all your computers")
 		logLevel    = flag.String("log-level", getEnv("LOG_LEVEL", "info"), "Log level (trace, debug, info, warn, error)")
 		showVersion = flag.Bool("version", false, "Show version information")
 	)
@@ -101,26 +102,30 @@ func main() {
 		logger.WithError(err).Fatal("Failed to initialize config store")
 	}
 
-	if *doLogout {
-		if err := tokenStore.DeleteToken(); err != nil {
-			logger.WithError(err).Fatal("Failed to delete token")
-		}
-		fmt.Println("✓ Logged out successfully")
-		fmt.Printf("Token removed from: %s\n", tokenStore.GetTokenPath())
-		os.Exit(0)
-	}
-
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	if *doLogin {
-		logger.Info("Forcing re-authentication")
-		_ = tokenStore.DeleteToken()
+	if *doLogout || *logoutAll {
+		leave := signOut
+		if *logoutAll {
+			leave = signOutEverywhere
+		}
+		if err := leave(ctx, os.Stdout, *apiURL, tokenStore); err != nil {
+			logger.WithError(err).Fatal("Failed to sign out")
+		}
+		return
 	}
 
-	accessToken, err := signIn(ctx, tokenStore, *apiURL, logger)
+	if *doLogin {
+		logger.Info("Forcing re-authentication")
+		if err := signOut(ctx, os.Stdout, *apiURL, tokenStore); err != nil {
+			logger.WithError(err).Warn("Failed to sign out")
+		}
+	}
+
+	accessToken, devices, err := findDevices(ctx, *apiURL, tokenStore)
 	if err != nil {
-		logger.WithError(err).Fatal("Authentication failed")
+		logger.WithError(err).Fatal("Failed to fetch devices")
 	}
 
 	selectedDeviceID := *deviceID
@@ -129,32 +134,6 @@ func main() {
 		lastDeviceID, err := configStore.GetLastDevice()
 		if err != nil {
 			logger.WithError(err).Warn("Failed to load last device from config")
-		}
-
-		apiClient := api.NewClient(*apiURL, accessToken)
-		devices, err := apiClient.GetDevices(ctx)
-		if err != nil {
-			if api.IsAuthError(err) {
-				logger.Warn("Token is invalid or expired, re-authenticating...")
-				_ = tokenStore.DeleteToken()
-
-				fmt.Println()
-				fmt.Println("Your session has expired. Re-authenticating...")
-				fmt.Println()
-
-				accessToken, err = signIn(ctx, tokenStore, *apiURL, logger)
-				if err != nil {
-					logger.WithError(err).Fatal("Authentication failed")
-				}
-
-				apiClient = api.NewClient(*apiURL, accessToken)
-				devices, err = apiClient.GetDevices(ctx)
-				if err != nil {
-					logger.WithError(err).Fatal("Failed to fetch devices")
-				}
-			} else {
-				logger.WithError(err).Fatal("Failed to fetch devices")
-			}
 		}
 
 		if lastDeviceID != "" {
@@ -240,6 +219,17 @@ func main() {
 		logger.WithError(err).Error("Error during shutdown")
 	}
 	fmt.Println("✓ Bridge stopped")
+}
+
+func findDevices(ctx context.Context, apiURL string, tokens *auth.TokenStore) (string, []api.Device, error) {
+	var signedInWith string
+	var devices []api.Device
+	err := signedIn(ctx, apiURL, tokens, func(token string) (err error) {
+		signedInWith = token
+		devices, err = api.NewClient(apiURL, token).GetDevices(ctx)
+		return err
+	})
+	return signedInWith, devices, err
 }
 
 func unknownCommand(args []string) bool {
