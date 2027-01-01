@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 
-	"github.com/aircast-one/aircast-cli/internal/auth"
 	"github.com/aircast-one/aircast-cli/internal/publish"
 )
 
@@ -37,21 +36,21 @@ func runToken(args []string) int {
 			revoke = flags.Bool("revoke", false, "Stop the token with this name")
 		},
 		run: func(ctx context.Context, args []string) error {
-			tokens, err := auth.NewTokenStore()
+			a, err := accountAt(*apiURL)
 			if err != nil {
 				return err
 			}
-			return manageTokens(ctx, os.Stdout, first(args, ""), *revoke, *apiURL, tokens)
+			return manageTokens(ctx, os.Stdout, first(args, ""), *revoke, a)
 		},
 	}.start(args)
 }
 
-func manageTokens(ctx context.Context, out io.Writer, name string, revoke bool, apiURL string, tokens *auth.TokenStore) error {
+func manageTokens(ctx context.Context, out io.Writer, name string, revoke bool, a account) error {
 	if revoke && name == "" {
 		return errors.New("say which token to revoke")
 	}
-	return signedIn(ctx, apiURL, tokens, func(token string) error {
-		s := publish.NewStore(apiURL, token)
+	return a.signedIn(ctx, func(token string) error {
+		s := publish.NewStore(a.server, token)
 		switch {
 		case revoke:
 			if err := s.RevokeToken(ctx, name); err != nil {

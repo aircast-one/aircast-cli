@@ -54,17 +54,17 @@ build-target TARGET:
 # Run the application (LOG_LEVEL overridable, default info)
 [group('build')]
 run:
-    LOG_LEVEL={{log_level}} go run -ldflags "-X main.version={{build_version}}" {{main_go}}
+    LOG_LEVEL={{log_level}} go run -ldflags "-X main.version={{build_version}}" {{main_go}} connect
 
 # Run with debug level logging
 [group('build')]
 debug:
-    LOG_LEVEL=debug go run -ldflags "-X main.version={{build_version}}" {{main_go}}
+    LOG_LEVEL=debug go run -ldflags "-X main.version={{build_version}}" {{main_go}} connect
 
 # Run with trace level logging (most verbose)
 [group('build')]
 trace:
-    LOG_LEVEL=trace go run -ldflags "-X main.version={{build_version}}" {{main_go}}
+    LOG_LEVEL=trace go run -ldflags "-X main.version={{build_version}}" {{main_go}} connect
 
 # Display the current version
 [group('build')]

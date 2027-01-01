@@ -34,87 +34,37 @@ With Go:
 go install github.com/aircast-one/aircast-cli/cmd/aircast-cli@latest
 ```
 
-## Usage
-
-### First Time - Dead Simple!
-
-Just run with your device ID - authentication happens automatically:
+## Connect to a drone
 
 ```bash
-aircast-cli --device 35f0f949-c3ca-479e-9b9f-f3f168c50244
+aircast-cli connect
 ```
 
-You'll see:
-```
-Authentication required...
-
-╔═══════════════════════════════════════════════════════════════╗
-║                   Aircast Authentication                      ║
-╚═══════════════════════════════════════════════════════════════╝
-
-To authenticate aircast-cli, visit this URL:
-
-  https://app.aircast.one/activate?user_code=ABCD-EFGH
-
-Code expires in 15 minutes.
-
-Waiting for authorization...
-```
-
-Open the URL, approve, and you're done! You stay signed in until you haven't used aircast-cli for 90 days, and sign in again at least once a year.
-
-### Subsequent Runs
-
-Same command - uses saved token automatically:
+The first time, your browser opens to sign in. Then choose your drone, and add a TCP connection to `127.0.0.1:5169` in your ground station. Next time it connects to the same drone if it is online. The [quick start](QUICK_START.md) has every step.
 
 ```bash
-aircast-cli --device 35f0f949-c3ca-479e-9b9f-f3f168c50244
+aircast-cli connect falcon                      # by its name or ID
+aircast-cli connect --tcp 127.0.0.1:14551       # another port
+aircast-cli connect --udp 127.0.0.1:14552       # UDP too
+aircast-cli connect --api http://localhost:3333 # your own Aircast server, for development
 ```
 
-### Custom TCP/UDP Ports
+| Option | Default | What it does |
+| --- | --- | --- |
+| `--tcp` | `127.0.0.1:5169` | Where your ground station connects over TCP |
+| `--udp` | off | Where your ground station connects over UDP |
+| `--api` | `https://api.aircast.one` | Aircast server |
+| `--log-level` | `warn` | `trace`, `debug`, `info`, `warn` or `error` |
+
+### Your account
 
 ```bash
-aircast-cli \
-  --device 35f0f949-c3ca-479e-9b9f-f3f168c50244 \
-  --tcp 127.0.0.1:14551 \
-  --udp 127.0.0.1:14552
+aircast-cli login               # commands also ask for it when they need it
+aircast-cli logout              # this computer
+aircast-cli logout --everywhere # lost a computer? This signs out all of them
 ```
 
-### Local Development
-
-```bash
-aircast-cli \
-  --device 35f0f949-c3ca-479e-9b9f-f3f168c50244 \
-  --api http://localhost:3333
-```
-
-### Command Line Options
-
-- `--device <id>` - Device ID to connect to (asks when left out)
-- `--api <url>` - API base URL (default: https://api.aircast.one)
-- `--tcp <address>` - TCP listen address (default: 127.0.0.1:5169)
-- `--udp <address>` - UDP listen address (optional)
-- `--login` - Sign out, then sign in again
-- `--logout` - Sign this computer out
-- `--logout-everywhere` - Sign aircast-cli out on all your computers
-- `--log-level <level>` - Log level: trace, debug, info, warn, error (default: info)
-- `--version` - Show version information
-
-### Managing Authentication
-
-```bash
-# Sign in again
-aircast-cli --device YOUR_DEVICE_ID --login
-
-# Sign this computer out
-aircast-cli --logout
-
-# Lost a computer? Sign aircast-cli out on all of them
-aircast-cli --logout-everywhere
-
-# Where the sign-ins are, one for each server
-~/.aircast/token.json
-```
+You stay signed in until you haven't used `aircast-cli` for 90 days, and sign in again at least once a year. The sign-ins are in `~/.aircast/token.json`, one for each server.
 
 ## Make an extension
 
@@ -198,7 +148,7 @@ It shows a token once. Save it as a secret named `AIRCAST_TOKEN` in your reposit
 
 Without a token it only checks, which is what you want on a pull request. `package` is a zip or a folder, and `api` picks another store. When a tag starts the workflow, the tag has to be `v` and the version in `extension.json`.
 
-The token can only publish your extensions. `aircast-cli token` lists yours, and `aircast-cli token -revoke github` stops one at once.
+The token can only publish your extensions. `aircast-cli token` lists yours, and `aircast-cli token --revoke github` stops one at once.
 
 ## Authentication
 
@@ -210,7 +160,7 @@ Authentication uses **OAuth2 Device Code Flow** (RFC 8628): you approve the sign
 
 1. Start the bridge:
    ```bash
-   aircast-cli --device YOUR_DEVICE_ID
+   aircast-cli connect
    ```
 
 2. In QGroundControl:
@@ -225,7 +175,7 @@ Authentication uses **OAuth2 Device Code Flow** (RFC 8628): you approve the sign
 
 1. Start the bridge:
    ```bash
-   aircast-cli --device YOUR_DEVICE_ID
+   aircast-cli connect
    ```
 
 2. In Mission Planner:
@@ -238,7 +188,7 @@ Authentication uses **OAuth2 Device Code Flow** (RFC 8628): you approve the sign
 
 ```bash
 # Start the bridge
-aircast-cli --device YOUR_DEVICE_ID
+aircast-cli connect
 
 # In another terminal, start MAVProxy
 mavproxy.py --master=tcp:127.0.0.1:5169
@@ -272,35 +222,18 @@ The bridge operates as a bidirectional proxy:
 
 ## Troubleshooting
 
-### Cannot connect to WebSocket
-
-```
-Failed to connect to WebSocket: websocket: bad handshake
-```
-
-**Solution**: Check your authentication token is valid and not expired.
-
-### TCP port already in use
-
-```
-Failed to start TCP listener: listen tcp 127.0.0.1:5169: bind: address already in use
-```
-
-**Solution**: Another application is using port 5169. Either:
-- Stop the other application
-- Use a different port: `--tcp 127.0.0.1:14551`
+The [quick start](QUICK_START.md#if-something-is-wrong) explains what `aircast-cli` can say.
 
 ### No data received in ground station
 
 **Check**:
-1. Bridge is connected: Look for "WebSocket connected" in logs
-2. Ground station is connected: Look for "TCP client connected" in logs
-3. MAVLink proxy is running on the API side
-4. Device is sending MAVLink data
+1. It says "Your drone is online"
+2. It says "Ground station connected"
+3. The flight controller is connected to the drone's computer
 
 **Enable debug logging**:
 ```bash
-aircast-cli --device YOUR_DEVICE_ID --log-level debug
+aircast-cli connect --log-level debug
 ```
 
 ## Development

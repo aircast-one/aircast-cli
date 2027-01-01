@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -24,7 +26,19 @@ type Config struct {
 	TCPAddress   string
 	UDPAddress   string
 	Logger       *log.Entry
+	Say          func(line string)
 }
+
+var (
+	ErrSignedOut = errors.New("you were signed out. Run the command again to sign in")
+	ErrNoPilot   = errors.New("you can't fly this drone. Ask an admin of its organisation to make you a pilot")
+)
+
+const (
+	controlPrefix = 0x00
+	relayStatus   = 0x01
+	longestWait   = 30 * time.Second
+)
 
 // Bridge represents a MAVLink WebSocket-to-TCP/UDP bridge
 type Bridge struct {
@@ -32,10 +46,9 @@ type Bridge struct {
 	logger *log.Entry
 
 	// WebSocket connection
-	wsConn   *websocket.Conn
-	wsMutex  sync.Mutex
-	wsCtx    context.Context
-	wsCancel context.CancelFunc
+	wsConn  *websocket.Conn
+	wsMutex sync.Mutex
+	said    string
 
 	// TCP listener
 	tcpListener net.Listener
@@ -51,14 +64,7 @@ type Bridge struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
-
-	// Circuit breaker for reconnection
-	circuitState      string // "closed", "open", "half-open"
-	failureCount      int
-	lastFailureTime   time.Time
-	circuitOpenUntil  time.Time
-	failureThreshold  int
-	circuitOpenPeriod time.Duration
+	failed chan error
 }
 
 // New creates a new MAVLink bridge
@@ -70,15 +76,13 @@ func New(config *Config) (*Bridge, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	return &Bridge{
-		config:            config,
-		logger:            config.Logger,
-		tcpClients:        make(map[string]net.Conn),
-		udpClients:        make(map[string]*net.UDPAddr),
-		ctx:               ctx,
-		cancel:            cancel,
-		circuitState:      "closed",
-		failureThreshold:  3,                // Open circuit after 3 failures
-		circuitOpenPeriod: 30 * time.Second, // Keep circuit open for 30 seconds
+		config:     config,
+		logger:     config.Logger,
+		tcpClients: make(map[string]net.Conn),
+		udpClients: make(map[string]*net.UDPAddr),
+		ctx:        ctx,
+		cancel:     cancel,
+		failed:     make(chan error, 1),
 	}, nil
 }
 
@@ -86,20 +90,20 @@ func New(config *Config) (*Bridge, error) {
 func (b *Bridge) Start() error {
 	// Connect to WebSocket
 	if err := b.connectWebSocket(); err != nil {
-		return fmt.Errorf("failed to connect to WebSocket: %w", err)
+		return err
 	}
 
 	// Start TCP listener if configured
 	if b.config.TCPAddress != "" {
 		if err := b.startTCPListener(); err != nil {
-			return fmt.Errorf("failed to start TCP listener: %w", err)
+			return fmt.Errorf("%w. Choose another port with --tcp", err)
 		}
 	}
 
 	// Start UDP listener if configured
 	if b.config.UDPAddress != "" {
 		if err := b.startUDPListener(); err != nil {
-			return fmt.Errorf("failed to start UDP listener: %w", err)
+			return fmt.Errorf("%w. Choose another port with --udp", err)
 		}
 	}
 
@@ -115,10 +119,11 @@ func (b *Bridge) Stop() error {
 	b.cancel()
 
 	// Close WebSocket
+	b.wsMutex.Lock()
 	if b.wsConn != nil {
-		b.wsCancel()
 		_ = b.wsConn.Close()
 	}
+	b.wsMutex.Unlock()
 
 	// Close TCP listener and clients
 	if b.tcpListener != nil {
@@ -141,9 +146,11 @@ func (b *Bridge) Stop() error {
 	return nil
 }
 
+func (b *Bridge) Failed() <-chan error { return b.failed }
+
 // connectWebSocket connects to the WebSocket endpoint
 func (b *Bridge) connectWebSocket() error {
-	b.logger.WithField("url", b.config.WebSocketURL).Info("Connecting to WebSocket")
+	b.logger.WithField("url", b.config.WebSocketURL).Debug("Connecting to WebSocket")
 
 	// Create WebSocket dialer with auth header
 	header := http.Header{}
@@ -155,15 +162,18 @@ func (b *Bridge) connectWebSocket() error {
 		HandshakeTimeout: 10 * time.Second,
 	}
 
-	conn, _, err := dialer.Dial(b.config.WebSocketURL, header)
+	conn, resp, err := dialer.DialContext(b.ctx, b.config.WebSocketURL, header)
 	if err != nil {
-		return fmt.Errorf("WebSocket dial failed: %w", err)
+		return refusal(resp, err)
 	}
 
+	b.wsMutex.Lock()
+	defer b.wsMutex.Unlock()
+	if b.ctx.Err() != nil {
+		_ = conn.Close()
+		return b.ctx.Err()
+	}
 	b.wsConn = conn
-	b.wsCtx, b.wsCancel = context.WithCancel(b.ctx)
-
-	b.logger.Info("WebSocket connected")
 	return nil
 }
 
@@ -171,11 +181,11 @@ func (b *Bridge) connectWebSocket() error {
 func (b *Bridge) startTCPListener() error {
 	listener, err := net.Listen("tcp", b.config.TCPAddress)
 	if err != nil {
-		return fmt.Errorf("failed to listen on TCP %s: %w", b.config.TCPAddress, err)
+		return fmt.Errorf("could not use %s, another program may have it: %w", b.config.TCPAddress, err)
 	}
 
 	b.tcpListener = listener
-	b.logger.WithField("address", b.config.TCPAddress).Info("TCP listener started")
+	b.logger.WithField("address", b.config.TCPAddress).Debug("TCP listener started")
 
 	b.wg.Add(1)
 	go b.acceptTCPConnections()
@@ -200,7 +210,7 @@ func (b *Bridge) acceptTCPConnections() {
 		}
 
 		clientAddr := conn.RemoteAddr().String()
-		b.logger.WithField("client", clientAddr).Info("TCP client connected")
+		b.config.Say("✓ Ground station connected")
 
 		b.tcpMutex.Lock()
 		b.tcpClients[clientAddr] = conn
@@ -222,7 +232,9 @@ func (b *Bridge) handleTCPClient(conn net.Conn) {
 		b.tcpMutex.Lock()
 		delete(b.tcpClients, clientAddr)
 		b.tcpMutex.Unlock()
-		logger.Info("TCP client disconnected")
+		if b.ctx.Err() == nil {
+			b.config.Say("Ground station disconnected")
+		}
 	}()
 
 	// Read from TCP client and forward to WebSocket
@@ -244,8 +256,7 @@ func (b *Bridge) handleTCPClient(conn net.Conn) {
 
 		// Forward to WebSocket
 		if err := b.writeToWebSocket(buf[:n]); err != nil {
-			logger.WithError(err).Error("Failed to forward TCP data to WebSocket")
-			return
+			logger.WithError(err).Debug("Failed to forward TCP data to WebSocket")
 		}
 	}
 }
@@ -259,11 +270,11 @@ func (b *Bridge) startUDPListener() error {
 
 	conn, err := net.ListenUDP("udp", addr)
 	if err != nil {
-		return fmt.Errorf("failed to listen on UDP %s: %w", b.config.UDPAddress, err)
+		return fmt.Errorf("could not use %s, another program may have it: %w", b.config.UDPAddress, err)
 	}
 
 	b.udpConn = conn
-	b.logger.WithField("address", b.config.UDPAddress).Info("UDP listener started")
+	b.logger.WithField("address", b.config.UDPAddress).Debug("UDP listener started")
 
 	b.wg.Add(1)
 	go b.readUDP()
@@ -299,13 +310,13 @@ func (b *Bridge) readUDP() {
 		b.udpMutex.Lock()
 		if _, exists := b.udpClients[clientAddr]; !exists {
 			b.udpClients[clientAddr] = addr
-			b.logger.WithField("client", clientAddr).Info("UDP client detected")
+			b.config.Say("✓ Ground station connected")
 		}
 		b.udpMutex.Unlock()
 
 		// Forward to WebSocket
 		if err := b.writeToWebSocket(buf[:n]); err != nil {
-			b.logger.WithError(err).Error("Failed to forward UDP data to WebSocket")
+			b.logger.WithError(err).Debug("Failed to forward UDP data to WebSocket")
 		}
 	}
 }
@@ -326,50 +337,20 @@ func (b *Bridge) readWebSocket() {
 		conn := b.wsConn
 		b.wsMutex.Unlock()
 
-		if conn == nil {
-			// WebSocket not connected, try to reconnect
-			if err := b.reconnectWebSocket(); err != nil {
-				b.logger.WithError(err).Error("Failed to reconnect WebSocket")
-				time.Sleep(2 * time.Second)
-			}
-			continue
-		}
-
 		msgType, data, err := conn.ReadMessage()
 		if err != nil {
-			select {
-			case <-b.ctx.Done():
+			if b.ctx.Err() != nil {
 				return
-			default:
-				b.logger.WithError(err).Error("WebSocket read error")
-				b.recordFailure()
-
-				// Check circuit breaker state
-				if b.circuitState == "open" {
-					waitTime := time.Until(b.circuitOpenUntil)
-					if waitTime > 0 {
-						fmt.Printf("\n⏸️  Device not ready. Waiting %v before retry...\n\n", waitTime.Round(time.Second))
-
-						// Sleep with context cancellation support
-						select {
-						case <-b.ctx.Done():
-							return
-						case <-time.After(waitTime):
-							b.circuitState = "half-open"
-							fmt.Println("🔄 Retrying connection...")
-						}
-					}
-				}
-
-				// Try to reconnect
-				if err := b.reconnectWebSocket(); err != nil {
-					b.logger.WithError(err).Error("Failed to reconnect WebSocket")
-					time.Sleep(2 * time.Second)
-				}
-				// Don't reset circuit breaker on successful reconnection
-				// It will reset only after receiving actual data
-				continue
 			}
+			b.logger.WithError(err).Debug("WebSocket read error")
+			b.report("Lost the connection to Aircast. Trying again...")
+			if err := b.reconnectWebSocket(); err != nil {
+				if b.ctx.Err() == nil {
+					b.failed <- err
+				}
+				return
+			}
+			continue
 		}
 
 		// Step 9: Trace CLI WebSocket read
@@ -388,13 +369,16 @@ func (b *Bridge) readWebSocket() {
 			"trace_id": span.SpanContext().TraceID().String(),
 		}).Debug("CLI received message from WebSocket")
 
-		// Successful data received - reset circuit breaker
-		b.resetCircuit()
-
 		// Only process binary messages
 		if msgType != websocket.BinaryMessage {
 			b.logger.Debug("Ignoring non-binary WebSocket message")
 			span.SetStatus(codes.Error, "non-binary message")
+			span.End()
+			continue
+		}
+
+		if len(data) > 1 && data[0] == controlPrefix {
+			b.reportStatus(data[1], data[2:])
 			span.End()
 			continue
 		}
@@ -418,7 +402,7 @@ func (b *Bridge) readWebSocket() {
 
 			n, err := conn.Write(data)
 			if err != nil {
-				b.logger.WithError(err).WithField("client", clientAddr).Error("Failed to write to TCP client")
+				b.logger.WithError(err).WithField("client", clientAddr).Debug("Failed to write to TCP client")
 				tcpSpan.RecordError(err)
 				tcpSpan.SetStatus(codes.Error, "tcp write failed")
 			} else {
@@ -482,63 +466,58 @@ func (b *Bridge) writeToWebSocket(data []byte) error {
 
 // reconnectWebSocket attempts to reconnect to the WebSocket
 func (b *Bridge) reconnectWebSocket() error {
-	b.wsMutex.Lock()
-	defer b.wsMutex.Unlock()
-
-	b.logger.Info("Attempting to reconnect WebSocket")
-
 	// Close old connection
+	b.wsMutex.Lock()
 	if b.wsConn != nil {
 		_ = b.wsConn.Close()
 		b.wsConn = nil
 	}
+	b.wsMutex.Unlock()
 
-	// Create new connection
-	header := http.Header{}
-	if b.config.AuthToken != "" {
-		header.Add("Authorization", "Bearer "+b.config.AuthToken)
-	}
-
-	dialer := websocket.Dialer{
-		HandshakeTimeout: 10 * time.Second,
-	}
-
-	conn, _, err := dialer.Dial(b.config.WebSocketURL, header)
-	if err != nil {
-		return fmt.Errorf("WebSocket reconnect failed: %w", err)
-	}
-
-	b.wsConn = conn
-	b.logger.Info("WebSocket reconnected")
-
-	return nil
-}
-
-// recordFailure records a connection failure and opens circuit if threshold is reached
-func (b *Bridge) recordFailure() {
-	b.wsMutex.Lock()
-	defer b.wsMutex.Unlock()
-
-	b.failureCount++
-	b.lastFailureTime = time.Now()
-
-	if b.failureCount >= b.failureThreshold && b.circuitState == "closed" {
-		b.circuitState = "open"
-		b.circuitOpenUntil = time.Now().Add(b.circuitOpenPeriod)
-		fmt.Printf("\n⚠️  Device MAVLink proxy is not running.\n")
-		fmt.Printf("   Please start the aircast-agent on your device.\n")
-		fmt.Printf("   Retrying in %v...\n\n", b.circuitOpenPeriod)
+	for wait := time.Second; ; wait = min(2*wait, longestWait) {
+		select {
+		case <-b.ctx.Done():
+			return b.ctx.Err()
+		case <-time.After(wait):
+		}
+		err := b.connectWebSocket()
+		if err == nil || errors.Is(err, ErrSignedOut) || errors.Is(err, ErrNoPilot) {
+			return err
+		}
+		b.logger.WithError(err).Debug("Failed to reconnect WebSocket")
 	}
 }
 
-// resetCircuit resets the circuit breaker after successful connection
-func (b *Bridge) resetCircuit() {
-	b.wsMutex.Lock()
-	defer b.wsMutex.Unlock()
-
-	if b.failureCount > 0 {
-		fmt.Print("\n✅ Connected! MAVLink data is flowing.\n\n")
+func refusal(resp *http.Response, err error) error {
+	switch {
+	case resp != nil && resp.StatusCode == http.StatusUnauthorized:
+		return ErrSignedOut
+	case resp != nil && resp.StatusCode == http.StatusForbidden:
+		return ErrNoPilot
+	case resp != nil:
+		return fmt.Errorf("the server answered %s", resp.Status)
 	}
-	b.failureCount = 0
-	b.circuitState = "closed"
+	return fmt.Errorf("could not reach Aircast, check your internet connection: %w", err)
+}
+
+func (b *Bridge) reportStatus(kind byte, body []byte) {
+	var status struct {
+		DroneOnline bool `json:"agent_connected"`
+	}
+	if kind != relayStatus || json.Unmarshal(body, &status) != nil {
+		return
+	}
+	if status.DroneOnline {
+		b.report("✓ Your drone is online")
+		return
+	}
+	b.report("Your drone is offline. Waiting for it to connect to the internet...")
+}
+
+func (b *Bridge) report(line string) {
+	if line == b.said {
+		return
+	}
+	b.said = line
+	b.config.Say(line)
 }

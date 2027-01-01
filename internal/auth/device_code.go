@@ -4,17 +4,23 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"time"
 
+	"github.com/aircast-one/aircast-cli/internal/api"
 	log "github.com/sirupsen/logrus"
 )
+
+var errTooSlow = errors.New("the code expired, run the command again")
 
 // DeviceCodeAuth implements OAuth2 Device Code Flow (RFC 8628)
 type DeviceCodeAuth struct {
 	apiURL string
+	browse func(link string) error
 	logger *log.Entry
 }
 
@@ -46,13 +52,14 @@ type TokenErrorResponse struct {
 }
 
 // NewDeviceCodeAuth creates a new device code authenticator
-func NewDeviceCodeAuth(apiURL string, logger *log.Entry) *DeviceCodeAuth {
+func NewDeviceCodeAuth(apiURL string, browse func(link string) error, logger *log.Entry) *DeviceCodeAuth {
 	if logger == nil {
 		logger = log.WithField("component", "device_code_auth")
 	}
 
 	return &DeviceCodeAuth{
 		apiURL: apiURL,
+		browse: browse,
 		logger: logger,
 	}
 }
@@ -62,7 +69,7 @@ func (d *DeviceCodeAuth) Authenticate(ctx context.Context) (string, error) {
 	// Step 1: Request device code
 	deviceResp, err := d.requestDeviceCode(ctx)
 	if err != nil {
-		return "", fmt.Errorf("failed to request device code: %w", err)
+		return "", fmt.Errorf("could not start the sign-in: %w", err)
 	}
 
 	// Step 2: Display instructions to user
@@ -71,11 +78,8 @@ func (d *DeviceCodeAuth) Authenticate(ctx context.Context) (string, error) {
 	// Step 3: Poll for token
 	token, err := d.pollForToken(ctx, deviceResp)
 	if err != nil {
-		return "", fmt.Errorf("failed to get token: %w", err)
+		return "", fmt.Errorf("the sign-in did not finish: %w", err)
 	}
-
-	fmt.Println("\n✓ Authentication successful!")
-	fmt.Println()
 
 	return token, nil
 }
@@ -99,13 +103,13 @@ func (d *DeviceCodeAuth) requestDeviceCode(ctx context.Context) (*DeviceCodeResp
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, api.Unreachable(d.apiURL, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("device code request failed (status %d): %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("the server answered %s: %s", resp.Status, string(body))
 	}
 
 	var deviceResp DeviceCodeResponse
@@ -118,18 +122,13 @@ func (d *DeviceCodeAuth) requestDeviceCode(ctx context.Context) (*DeviceCodeResp
 
 // displayInstructions shows authentication instructions to the user
 func (d *DeviceCodeAuth) displayInstructions(resp *DeviceCodeResponse) {
-	fmt.Println("\n╔═══════════════════════════════════════════════════════════════╗")
-	fmt.Println("║                   Aircast Authentication                      ║")
-	fmt.Println("╚═══════════════════════════════════════════════════════════════╝")
-	fmt.Println()
-	fmt.Println("To authenticate aircast-cli, visit this URL:")
-	fmt.Println()
-	fmt.Printf("  %s\n", resp.VerificationURIComplete)
-	fmt.Println()
-	fmt.Printf("Code expires in %d minutes.\n", resp.ExpiresIn/60)
-	fmt.Println()
-	fmt.Println("Waiting for authorization...")
-	fmt.Println()
+	if err := d.browse(resp.VerificationURIComplete); err != nil {
+		d.logger.WithError(err).Debug("Failed to open the browser")
+		_, _ = fmt.Fprintf(os.Stderr, "Sign in to Aircast in your browser:\n\n")
+	} else {
+		_, _ = fmt.Fprintf(os.Stderr, "Your browser opens to sign in to Aircast. If it doesn't, go to:\n\n")
+	}
+	_, _ = fmt.Fprintf(os.Stderr, "  %s\n\nIt should show the code %s. Waiting for you to approve it...\n\n", resp.VerificationURIComplete, resp.UserCode)
 }
 
 // pollForToken polls the API for token
@@ -147,7 +146,7 @@ func (d *DeviceCodeAuth) pollForToken(ctx context.Context, deviceResp *DeviceCod
 			return "", ctx.Err()
 		case <-ticker.C:
 			if time.Now().After(expires) {
-				return "", fmt.Errorf("device code expired")
+				return "", errTooSlow
 			}
 
 			token, err := d.attemptTokenRequest(ctx, url, deviceResp)
@@ -166,9 +165,9 @@ func (d *DeviceCodeAuth) pollForToken(ctx context.Context, deviceResp *DeviceCod
 						d.logger.Debug("Slowing down polling")
 						continue
 					case "expired_token":
-						return "", fmt.Errorf("device code expired")
+						return "", errTooSlow
 					case "access_denied":
-						return "", fmt.Errorf("user denied authorization")
+						return "", errors.New("it was refused in the browser")
 					default:
 						return "", fmt.Errorf("authorization error: %s", tokenErr.ErrorDescription)
 					}

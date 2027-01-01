@@ -97,7 +97,7 @@ func newFakeStore(t *testing.T) *fakeStore {
 	return s
 }
 
-func tokensWith(t *testing.T, apiURL, token string) *auth.TokenStore {
+func signedInto(t *testing.T, apiURL, token string) account {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
@@ -110,7 +110,7 @@ func tokensWith(t *testing.T, apiURL, token string) *auth.TokenStore {
 			t.Fatal(err)
 		}
 	}
-	return tokens
+	return account{server: apiURL, tokens: tokens, browse: func(string) error { return nil }}
 }
 
 func helloFolder(t *testing.T) string {
@@ -137,7 +137,7 @@ func helloFolder(t *testing.T) string {
 func TestPublishSendsTheFolderWithoutHiddenAndBuiltFiles(t *testing.T) {
 	store := newFakeStore(t)
 	var out bytes.Buffer
-	if err := publishFrom(t.Context(), &out, helloFolder(t), store.URL, tokensWith(t, store.URL, "good")); err != nil {
+	if err := publishFrom(t.Context(), &out, helloFolder(t), signedInto(t, store.URL, "good")); err != nil {
 		t.Fatal(err)
 	}
 	archive, err := zip.NewReader(bytes.NewReader(store.uploaded), int64(len(store.uploaded)))
@@ -164,7 +164,7 @@ func TestPublishSendsTheFolderWithoutHiddenAndBuiltFiles(t *testing.T) {
 
 func TestPublishSignsInWhenTheOldSignInIsRefused(t *testing.T) {
 	store := newFakeStore(t)
-	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokensWith(t, store.URL, "old")); err != nil {
+	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), signedInto(t, store.URL, "old")); err != nil {
 		t.Fatal(err)
 	}
 	if store.signIns != 1 || len(store.uploaded) == 0 {
@@ -174,26 +174,26 @@ func TestPublishSignsInWhenTheOldSignInIsRefused(t *testing.T) {
 
 func TestPublishWithATokenNeedsNoSignIn(t *testing.T) {
 	store := newFakeStore(t)
-	tokens := tokensWith(t, store.URL, "")
+	tokens := signedInto(t, store.URL, "")
 	t.Setenv("AIRCAST_TOKEN", "github:s3cr3t")
-	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokens); err != nil {
+	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), tokens); err != nil {
 		t.Fatal(err)
 	}
 	if store.signIns != 0 || len(store.uploaded) == 0 {
 		t.Errorf("signed in %d times, sent %d bytes", store.signIns, len(store.uploaded))
 	}
 	t.Setenv("AIRCAST_TOKEN", "github:revoked")
-	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokens); !errors.Is(err, errTokenRefused) || store.signIns != 0 {
+	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), tokens); !errors.Is(err, errTokenRefused) || store.signIns != 0 {
 		t.Errorf("said %v and signed in %d times", err, store.signIns)
 	}
 }
 
 func TestTokensAreMadeListedAndRevoked(t *testing.T) {
 	store := newFakeStore(t)
-	tokens := tokensWith(t, store.URL, "good")
+	tokens := signedInto(t, store.URL, "good")
 	say := func(name string, revoke bool) string {
 		var out bytes.Buffer
-		if err := manageTokens(t.Context(), &out, name, revoke, store.URL, tokens); err != nil {
+		if err := manageTokens(t.Context(), &out, name, revoke, tokens); err != nil {
 			return err.Error()
 		}
 		return out.String()
@@ -228,7 +228,7 @@ func TestPublishSaysWhatToFix(t *testing.T) {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = io.WriteString(w, body)
 		}
-		err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokensWith(t, store.URL, "good"))
+		err := publishFrom(t.Context(), io.Discard, helloFolder(t), signedInto(t, store.URL, "good"))
 		if err == nil || err.Error() != want {
 			t.Errorf("said %v, want %q", err, want)
 		}
@@ -238,11 +238,11 @@ func TestPublishSaysWhatToFix(t *testing.T) {
 func TestPublishSendsAgainWhenTheUploadBreaksOff(t *testing.T) {
 	store := newFakeStore(t)
 	store.breaks = 3
-	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokensWith(t, store.URL, "good")); err != nil {
+	if err := publishFrom(t.Context(), io.Discard, helloFolder(t), signedInto(t, store.URL, "good")); err != nil {
 		t.Fatal(err)
 	}
 	store.breaks = 100
-	err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokensWith(t, store.URL, "good"))
+	err := publishFrom(t.Context(), io.Discard, helloFolder(t), signedInto(t, store.URL, "good"))
 	if err == nil || !strings.Contains(err.Error(), "check your internet connection") || strings.Contains(err.Error(), "/bucket") {
 		t.Errorf("said %v", err)
 	}
@@ -261,7 +261,7 @@ func TestCheckAsksTheStoreAndPublishesNothing(t *testing.T) {
 	if err := check(t.Context(), io.Discard, helloFolder(t), store.URL); err == nil || err.Error() != want {
 		t.Errorf("said %v", err)
 	}
-	err := publishFrom(t.Context(), io.Discard, helloFolder(t), store.URL, tokensWith(t, store.URL, "good"))
+	err := publishFrom(t.Context(), io.Discard, helloFolder(t), signedInto(t, store.URL, "good"))
 	if err == nil || err.Error() != want || store.uploaded != nil {
 		t.Errorf("said %v and uploaded %d bytes", err, len(store.uploaded))
 	}
@@ -273,7 +273,7 @@ func TestCheckAsksTheStoreAndPublishesNothing(t *testing.T) {
 
 func TestPublishNeedsAnExtension(t *testing.T) {
 	store := newFakeStore(t)
-	err := publishFrom(t.Context(), io.Discard, t.TempDir(), store.URL, tokensWith(t, store.URL, "good"))
+	err := publishFrom(t.Context(), io.Discard, t.TempDir(), signedInto(t, store.URL, "good"))
 	if err == nil || !strings.Contains(err.Error(), "there is no extension.json") {
 		t.Errorf("said %v", err)
 	}

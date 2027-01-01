@@ -1,86 +1,55 @@
 # Aircast CLI - Quick Start
 
-The simplest way to connect QGroundControl, Mission Planner, or MAVProxy to your Aircast device.
+Connect QGroundControl, Mission Planner or MAVProxy to your Aircast drone over the internet.
 
-## Install
+## 1. Install
 
-```bash
-cd aircast-cli
-just build
-```
-
-## First Run
+macOS and Linux:
 
 ```bash
-./aircast-cli --device YOUR_DEVICE_ID
+curl -fsSL https://raw.githubusercontent.com/aircast-one/aircast-cli/master/install.sh | sh
 ```
 
-That's it! You'll be prompted to authenticate once. After that, just run the same command.
+Windows: download the zip from [Releases](https://github.com/aircast-one/aircast-cli/releases) and put `aircast-cli.exe` in a folder on your PATH.
 
-## What Happens
-
-1. **First time**: Opens browser for OAuth2 login, saves token to `~/.aircast/token.json`
-2. **Subsequent runs**: Uses saved token automatically
-3. **Not used for 90 days**: Asks you to sign in again
-
-## Connect Ground Station
-
-The CLI creates a TCP server on `127.0.0.1:5169` by default.
-
-**QGroundControl:**
-- Settings → Comm Links → Add
-- Type: TCP, Host: 127.0.0.1, Port: 5169
-
-**Mission Planner:**
-- Top dropdown: TCP → Connect → 127.0.0.1:5169
-
-**MAVProxy:**
-```bash
-mavproxy.py --master=tcp:127.0.0.1:5169
-```
-
-## Options
+## 2. Connect
 
 ```bash
-# Custom port
-./aircast-cli --device YOUR_ID --tcp 127.0.0.1:14551
-
-# Local development
-./aircast-cli --device YOUR_ID --api http://localhost:3333
-
-# Force re-login
-./aircast-cli --device YOUR_ID --login
-
-# Logout
-./aircast-cli --logout
+aircast-cli connect
 ```
 
-## Troubleshooting
-
-**"Authentication failed"**
-- Check your internet connection
-- Make sure you're completing the OAuth flow in the browser
-
-**"Failed to connect to WebSocket"**
-- Verify device ID is correct
-- Check API URL (use `--api` for local dev)
-- Ensure you have access to the device
-
-**"Port already in use"**
-- Another app is using port 5169
-- Use `--tcp 127.0.0.1:14551` to use a different port
-
-## Architecture
+The first time, your browser opens to sign in. Then choose your drone. Next time it connects to the same drone if it is online. To pick one yourself, give its name: `aircast-cli connect falcon`.
 
 ```
-[QGC/Mission Planner] ←→ TCP ←→ [aircast-cli] ←→ WebSocket ←→ [Aircast API] ←→ [Device]
-                      5169                       OAuth2 Auth
+Connecting to Falcon
+
+In your ground station, add a TCP connection to 127.0.0.1:5169
+Keep this open while you fly. Ctrl+C disconnects.
+
+✓ Your drone is online
 ```
 
-## Security
+## 3. Add the connection to your ground station
 
-- Token stored at `~/.aircast/token.json` with 0600 permissions (user read/write only)
-- Uses OAuth2 Device Code Flow (RFC 8628)
-- No passwords or API keys in CLI
-- A sign-in ends after 90 days without use, and after a year in any case
-- `--logout` cancels it on the server, `--logout-everywhere` does so for all your computers
+You do this once. The address is `127.0.0.1`, port `5169`.
+
+- **QGroundControl:** Application Settings → Comm Links → Add, type TCP, then Connect
+- **Mission Planner:** choose TCP at the top right, then Connect
+- **MAVProxy:** `mavproxy.py --master=tcp:127.0.0.1:5169`
+
+`aircast-cli` says `✓ Ground station connected` when it works.
+
+## If something is wrong
+
+| It says | What to do |
+| --- | --- |
+| Your drone is offline | Turn the drone on and check its internet. It connects by itself when the drone is back |
+| you can't fly this drone | Ask an admin of its organisation to make you a pilot |
+| another program may have it | Another program uses the port. Choose another: `aircast-cli connect --tcp 127.0.0.1:14551` |
+| could not reach | Check your internet connection |
+
+`aircast-cli connect --log-level debug` shows everything it does.
+
+## Your sign-in
+
+You stay signed in until you haven't used `aircast-cli` for 90 days, and sign in again at least once a year. `aircast-cli logout` signs this computer out, and `aircast-cli logout --everywhere` signs out all your computers.

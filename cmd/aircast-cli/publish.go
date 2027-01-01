@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 
-	"github.com/aircast-one/aircast-cli/internal/auth"
 	"github.com/aircast-one/aircast-cli/internal/publish"
 )
 
@@ -27,31 +26,31 @@ func runPublish(args []string) int {
 		name: "publish", usage: publishUsage, atMost: 1, failed: "Not sent",
 		define: func(flags *flag.FlagSet) { apiURL = serverFlag(flags) },
 		run: func(ctx context.Context, args []string) error {
-			tokens, err := auth.NewTokenStore()
+			a, err := accountAt(*apiURL)
 			if err != nil {
 				return err
 			}
-			return publishFrom(ctx, os.Stdout, first(args, "."), *apiURL, tokens)
+			return publishFrom(ctx, os.Stdout, first(args, "."), a)
 		},
 	}.start(args)
 }
 
-func publishFrom(ctx context.Context, out io.Writer, source, apiURL string, tokens *auth.TokenStore) error {
+func publishFrom(ctx context.Context, out io.Writer, source string, a account) error {
 	p, err := publish.Open(source)
 	if err != nil {
 		return err
 	}
 	list(out, p)
-	if err = publish.NewStore(apiURL, "").Check(ctx, p); err != nil {
+	if err = publish.NewStore(a.server, "").Check(ctx, p); err != nil {
 		return err
 	}
 	send := func(s publish.Store) error { return s.Send(ctx, p.Zip) }
 	if token := os.Getenv(tokenVariable); token != "" {
-		if err = send(publish.NewStore(apiURL, token)); errors.Is(err, publish.ErrSignedOut) {
+		if err = send(publish.NewStore(a.server, token)); errors.Is(err, publish.ErrSignedOut) {
 			err = errTokenRefused
 		}
 	} else {
-		err = signedIn(ctx, apiURL, tokens, func(token string) error { return send(publish.NewStore(apiURL, token)) })
+		err = a.signedIn(ctx, func(token string) error { return send(publish.NewStore(a.server, token)) })
 	}
 	if err != nil {
 		return err

@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -89,7 +91,7 @@ func (c *Client) GetDevices(ctx context.Context) ([]Device, error) {
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch devices: %w", err)
+		return nil, Unreachable(c.baseURL, err)
 	}
 	defer resp.Body.Close()
 
@@ -179,7 +181,7 @@ func (c *Client) revoke(ctx context.Context, path string) error {
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return err
+		return Unreachable(c.baseURL, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusUnauthorized {
@@ -189,4 +191,12 @@ func (c *Client) revoke(ctx context.Context, path string) error {
 		return fmt.Errorf("the server answered %s", resp.Status)
 	}
 	return nil
+}
+
+func Unreachable(server string, err error) error {
+	var failed *url.Error
+	if errors.As(err, &failed) {
+		err = failed.Err
+	}
+	return fmt.Errorf("could not reach %s, check your internet connection: %w", server, err)
 }

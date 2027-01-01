@@ -2,19 +2,20 @@ package main
 
 import "testing"
 
-func TestOnlyAWordThatIsNoCommandIsUnknown(t *testing.T) {
+func TestOnlyAWordThatIsNoCommandIsRefused(t *testing.T) {
 	for _, c := range []struct {
 		args []string
-		want bool
+		want int
 	}{
-		{nil, false},
-		{[]string{"-version"}, false},
-		{[]string{"--device", "35f0f949"}, false},
-		{[]string{"check"}, false},
-		{[]string{"chek"}, true},
+		{nil, 0},
+		{[]string{"--help"}, 0},
+		{[]string{"--version"}, 0},
+		{[]string{"connect", "--help"}, 0},
+		{[]string{"conect"}, 2},
+		{[]string{"--device", "35f0f949"}, 2},
 	} {
-		if got := unknownCommand(c.args); got != c.want {
-			t.Errorf("unknownCommand(%q) = %v, want %v", c.args, got, c.want)
+		if got := start(c.args); got != c.want {
+			t.Errorf("start(%q) = %d, want %d", c.args, got, c.want)
 		}
 	}
 }
